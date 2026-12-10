@@ -143,6 +143,17 @@ const aboutSchema = new mongoose.Schema(
       default: 'auto',
     },
 
+    // Fix 2026-12-10 — WHEN the switch was last saved. A hand-picked choice
+    // lasts only until the next season edge after this moment, then AUTOMATIC
+    // takes over again (the rule lives beside the dates, in the frontend). In
+    // 2026 a choice left on after a November test stopped snow starting on
+    // 1 December. Server-owned: `updateAbout` stamps it and never takes it
+    // from the client. No default: a document without it keeps the old
+    // behaviour, so no migration is needed.
+    seasonalEffectSetAt: {
+      type: Date,
+    },
+
     // ── REPLACED IN PF-111: avatarUrl (bare String) → avatar {} ───
     // The About portrait. Same shape and same reasoning as `resume`
     // below, and for the same reason: Cloudinary can only delete a

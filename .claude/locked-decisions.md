@@ -6384,6 +6384,15 @@ Owner, after seeing 39 of 69 visitors from US data-centre towns on the first liv
 - **Height is `100lvh`:** a phone's address bar moving no longer wipes and reallocates the surface on scroll.
 - **The seasonal card's SAVE has no glow** (owner): `.collapseInner` clips it at 6–8 px into a square orange corner.
 
+### PF-151 — a hand-picked choice runs out (fix, owner 2026-12-10)
+
+**Why:** snow did not start on 1 December 2026. The owner's live test on 10 Dec proved AUTOMATIC works, and the live bundle's date rule matched the repo. So the stored switch was not `auto` on 2 Dec (most likely left from the November SNOW NOW test), and a manual choice overrode the dates FOREVER.
+- **A hand-picked SNOW / HALLOWEEN / OFF lasts until the next season edge** (local midnight on 31 Oct, 3 Nov, 1 Dec, 2 Jan), then AUTOMATIC takes over by itself. Like "Do Not Disturb until…". Owner agreed; a fix on PF-151, no new ticket number.
+- **`About.seasonalEffectSetAt`** is stamped by the SERVER on every save that carries `seasonalEffect` (only the Settings card sends it, so a profile save never extends a choice). A client-sent stamp is dropped. Re-picking a choice that ran out starts it again.
+- **No stamp = the old behaviour** (lasts until changed), so no migration. The backup carries the field (it copies About as stored).
+- **The card shows the choice IN FORCE:** a run-out choice reads AUTOMATIC, the way visitors get it. A stamped choice says `… until 1 January. Then it goes back to Automatic.` (the last day shown is edge − 1, as AUTOMATIC's own "until 1 January"). The "set this back" reminder shows only for an unstamped choice; the lede adds one sentence.
+- Rule in `utils/seasonalEffect.js` (`effectiveMode`, `nextEdge`), the visitor's own calendar like the dates.
+
 ## PF-154 — launch, the share card, and SENT (owner, 2026-11-07)
 
 - **Share card** (owner, from a WhatsApp card): title `Parindra Gallage | Portfolio website`; line `I design, build and ship web applications from first idea to live site.` — **no stack named** (the owner builds with more than MERN). `og:title`/`og:description` mirror `<title>`/`description` (`shareTags.test.js` pins the words and "no MERN").

@@ -32,7 +32,8 @@ class SilentBoundary extends Component {
  * the star field's resting paint) and nothing until the splash has lifted.
  *
  * The date is read on every render: a tab left open overnight picks the new day
- * up when About refetches on focus.
+ * up when About refetches on focus. That includes a hand-picked choice running
+ * out at a season edge (`seasonalEffectSetAt`).
  */
 export default function SeasonalEffects({ strip = false }) {
   const { data: about, isPending } = useAbout();
@@ -41,7 +42,7 @@ export default function SeasonalEffects({ strip = false }) {
 
   if (isPending || reduced || !splashReady) return null;
 
-  const effect = activeEffect(about?.seasonalEffect);
+  const effect = activeEffect(about?.seasonalEffect, new Date(), about?.seasonalEffectSetAt);
   if (!effect) return null;
 
   return (

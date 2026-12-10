@@ -151,6 +151,14 @@ const updateAbout = async (req, res, next) => {
       Object.entries(rest).filter(([key]) => !/^(avatar|heroImage|resume)\./.test(key))
     );
 
+    // Fix 2026-12-10 — the seasonal stamp is the SERVER's clock, never the
+    // client's: a sent `seasonalEffectSetAt` is dropped, and every save of the
+    // switch stamps a fresh one. Only the Settings card sends `seasonalEffect`,
+    // so a profile save never extends a hand-picked choice. Re-picking a
+    // choice that has run out starts it again.
+    delete safe.seasonalEffectSetAt;
+    if (Object.hasOwn(safe, 'seasonalEffect')) safe.seasonalEffectSetAt = new Date();
+
     const about = await About.findOneAndUpdate(
       {},                    // No filter — matches the only document
       { $set: safe },        // $set = only update the provided fields
