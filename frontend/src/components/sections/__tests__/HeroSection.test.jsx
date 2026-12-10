@@ -511,7 +511,7 @@ describe('HeroSection (PF-80)', () => {
     // ny = 600 / 450 = 1.3333…       → rotateX -6.67deg, translateY 10.7px
     const inner = pick(container, 'portraitInner');
     expect(inner.style.transform)
-      .toBe('rotateY(8.75deg) rotateX(-6.67deg) translate3d(17.5px,10.7px,0)');
+      .toBe('rotateY(8.75deg) rotateX(-6.67deg) translate3d(17.5px, 10.7px, 0px)');
   });
 
   // Normalisation is against the window, not the stage's own box — so

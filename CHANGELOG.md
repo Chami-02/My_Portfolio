@@ -10,6 +10,16 @@ MAJOR changes something people relied on. Each release has a matching git tag
 
 ## [Unreleased]
 
+### Fixed
+
+- A hand-picked seasonal effect now ends at the next season change, so a
+  forgotten choice can no longer stop the snow from starting.
+
+### Security
+
+- Updated the database libraries and `cross-spawn` to versions without known
+  critical or high advisories.
+
 ## [1.0.0] - 2026-11-07
 
 The first public release.

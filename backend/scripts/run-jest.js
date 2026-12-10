@@ -44,6 +44,13 @@ process.env.MONGO_URI = process.env.TEST_MONGO_URI || testMongoUri;
 
 const { spawnSync } = require('child_process');
 
+// ⚠️ --experimental-vm-modules is load-bearing (NODE-7832). mongodb >= 7.6 loads
+// `os` with a dynamic import(), which Jest refuses without this flag; the driver
+// swallows the error, the server rejects its handshake, and every database test
+// HANGS instead of failing. Passed through NODE_OPTIONS so Jest's worker
+// processes get it too. Tests only: plain Node (the live API) never needs it.
+process.env.NODE_OPTIONS = `${process.env.NODE_OPTIONS || ''} --experimental-vm-modules`.trim();
+
 const jestBin = require.resolve('jest/bin/jest');
 const result = spawnSync(
   process.execPath,

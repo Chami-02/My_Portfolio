@@ -278,7 +278,7 @@ Where a mistake would be silent, add a test that would catch it.
 **Tooling and gates**
 - `npm test` does not run E2E; unit green + E2E red = removed feature, stale tests.
 - run-jest AND `dev:e2e` load the REAL `backend/.env` → a new outward secret must be stripped there (BLANK them, never `delete` — app.js's dotenv re-adds a missing key; PF-133 found real mail sent since PF-123) or tests send real mail.
-- `mongodb` ≥ 7.6 HANGS every DB test under Jest (NODE-7832) — held at `~7.5.0` + Dependabot ignore; lift steps in `dependabot.yml`.
+- `mongodb` ≥ 7.6 HANGS every DB test under Jest (NODE-7832) without `--experimental-vm-modules` (set in `run-jest.js`); no direct `mongodb` dep.
 - `cookie` 2.x is ESM-only → Jest cannot load it (every backend suite fails); majors ignored in `dependabot.yml` (#39).
 - A required check that never started looks like nothing failing — confirm `All Checks Pass` is listed AND `pass`.
 - After a re-trigger, read the LATEST run, not the merged check list.
