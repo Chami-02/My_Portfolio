@@ -3630,6 +3630,15 @@ it is test-only, but looks like a hang (CI's 20-min timeout), not a failure.
 Measured in a worktree: raw driver 7.5 OK / 7.6 + 7.7 FAIL inside Jest. Upstream
 NODE-7832 (typegoose/mongodb-memory-server#1026). Held via `~7.5.0` + Dependabot
 `ignore`; mongoose ≥ 9.10 requires the broken driver, held too.
+**HOLD LIFTED 2026-12-10** (the fixes for critical/high `mongodb` <7.8 and `mongoose`
+<9.12.2 advisories were behind it): `run-jest.js` adds `--experimental-vm-modules` to
+`NODE_OPTIONS`, so the dynamic import works. Control: the same versions without the
+flag still hang. Our direct `mongodb` entry was deleted (nothing required it; beside
+mongoose's `~7.9` it installed a SECOND driver).
+
+### jsdom 31 reads `style.transform` back NORMALISED (2026-12-10)
+`translate3d(0,0.0px,0)` reads as `translate3d(0px, 0px, 0px)`. Assert the normalised
+form; a `not.toBe('<raw string>')` would pass for ever (none existed).
 
 ### A deploy that starts on `push` runs BESIDE CI, not after it
 Both `ci.yml` and `deploy.yml` triggered on push to master, so a red merge's

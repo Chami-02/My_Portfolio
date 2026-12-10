@@ -59,7 +59,7 @@ describe('CursorGlow (PF-77)', () => {
     move(120, 80);
 
     expect(node.style.opacity).toBe('1');
-    expect(node.style.transform).toBe('translate3d(120px,80px,0)');
+    expect(node.style.transform).toBe('translate3d(120px, 80px, 0px)');
   });
 
   it('keeps tracking on later moves', () => {
@@ -69,7 +69,7 @@ describe('CursorGlow (PF-77)', () => {
     move(10, 10);
     move(200, 150);
 
-    expect(node.style.transform).toBe('translate3d(200px,150px,0)');
+    expect(node.style.transform).toBe('translate3d(200px, 150px, 0px)');
     expect(node.style.opacity).toBe('1');
   });
 
@@ -98,7 +98,7 @@ describe('CursorGlow (PF-77)', () => {
       window.dispatchEvent(new MouseEvent('pointerleave'));
     });
 
-    expect(node.style.transform).toBe('translate3d(50px,50px,0)');
+    expect(node.style.transform).toBe('translate3d(50px, 50px, 0px)');
     expect(node.style.opacity).toBe('1');
   });
 

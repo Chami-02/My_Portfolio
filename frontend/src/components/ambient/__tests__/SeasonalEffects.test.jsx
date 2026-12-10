@@ -73,6 +73,17 @@ describe('SeasonalEffects', () => {
     expect((await screen.findByTestId('fall')).textContent).toBe('snow');
   });
 
+  // Fix 2026-12-10 — the 2026 bug: OFF left on from November, snow on 1 December.
+  it('a hand-picked OFF from November runs out, and snow starts on 1 December', async () => {
+    setDate(2026, 12, 1);
+    mocks.useAbout.mockReturnValue({
+      data: { seasonalEffect: 'off', seasonalEffectSetAt: new Date(2026, 10, 7, 18).toISOString() },
+      isPending: false,
+    });
+    render(<SeasonalEffects />);
+    expect((await screen.findByTestId('fall')).textContent).toBe('snow');
+  });
+
   it('OFF stops it in December', async () => {
     mocks.useAbout.mockReturnValue(SAVED('off'));
     render(<SeasonalEffects />);

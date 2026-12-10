@@ -4,7 +4,7 @@ import { useAbout, useUpdateAbout } from '../../../hooks/useAbout';
 import { useAdminFlash }     from '../../../hooks/useAdminFlash';
 import { useUnsavedChanges } from '../../../hooks/useUnsavedChanges';
 import { resetErrorMessage } from '../../../utils/resetError';
-import { seasonStatus }      from '../../../utils/seasonalEffect';
+import { effectiveMode, seasonStatus } from '../../../utils/seasonalEffect';
 import { LoadError }         from '../LoadError';
 import styles from './AdminSettingsPanel.module.css';
 import a from '../../../styles/admin.module.css';
@@ -30,6 +30,11 @@ const CHOICES = Object.freeze([
  *
  * Joins the unsaved-changes guard with NO save: that dialog's Save never
  * publishes (PF-118 b2), and this card's only save does.
+ *
+ * Fix 2026-12-10: a hand-picked choice runs out at the next season edge. The
+ * card shows the choice IN FORCE, so one that has run out reads AUTOMATIC,
+ * which is what visitors get. Picking it again saves it, and the server
+ * stamps a fresh date.
  */
 export function SettingsSeasonalCard() {
   const aboutQuery = useAbout();
@@ -40,7 +45,8 @@ export function SettingsSeasonalCard() {
   const [staged, setStaged] = useState(null);
   const [error,  setError]  = useState('');
 
-  const saved  = aboutQuery.data?.seasonalEffect ?? 'auto';
+  const setAt  = aboutQuery.data?.seasonalEffectSetAt ?? null;
+  const saved  = effectiveMode(aboutQuery.data?.seasonalEffect, new Date(), setAt);
   const choice = staged ?? saved;
   const dirty  = choice !== saved;
 
@@ -92,7 +98,7 @@ export function SettingsSeasonalCard() {
       </div>
 
       {aboutQuery.isError && <LoadError what="SEASONAL EFFECTS" query={aboutQuery} />}
-      {aboutQuery.isSuccess && <p className={styles.lastChanged}>{seasonStatus(saved)}</p>}
+      {aboutQuery.isSuccess && <p className={styles.lastChanged}>{seasonStatus(saved, new Date(), setAt)}</p>}
 
       <div
         id={`${FID}-body`}
@@ -105,7 +111,8 @@ export function SettingsSeasonalCard() {
               <p className={styles.lede}>
                 Snow falls from 1 December to 1 January. Autumn leaves and bats fall from
                 31 October to 2 November. AUTOMATIC does this every year by itself. The other
-                choices apply to every visitor, on any date, as soon as you save.
+                choices apply to every visitor, on any date, as soon as you save. They last
+                until the next season starts or ends, then AUTOMATIC takes over again.
               </p>
 
               <fieldset className={styles.choices}>
@@ -124,7 +131,7 @@ export function SettingsSeasonalCard() {
                 ))}
               </fieldset>
 
-              {saved !== 'auto' && (
+              {saved !== 'auto' && !setAt && (
                 <p className={styles.hint}>
                   Set this back to AUTOMATIC when you finish testing, or the dates stay ignored.
                 </p>

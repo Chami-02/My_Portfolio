@@ -137,6 +137,38 @@ describe('SettingsSeasonalCard', () => {
     expect(await screen.findByText(REMINDER)).toBeTruthy();
   });
 
+  // ── Fix 2026-12-10 — a hand-picked choice runs out at the next season edge ──
+  it('a stamped manual choice says when it ends, and needs no reminder', async () => {
+    mocks.get.mockResolvedValue({ seasonalEffect: 'off', seasonalEffectSetAt: new Date(2026, 10, 6, 9).toISOString() });
+    renderCard();
+    expect(await screen.findByText('Off. Nothing is showing until 30 November. Then it goes back to Automatic.')).toBeTruthy();
+    expect(radio('OFF').checked).toBe(true);
+    expect(screen.queryByText(/Set this back to AUTOMATIC/)).toBeNull();
+  });
+
+  it('a choice that has run out reads AUTOMATIC, as visitors get it', async () => {
+    vi.setSystemTime(new Date(2026, 11, 2, 12));
+    mocks.get.mockResolvedValue({ seasonalEffect: 'off', seasonalEffectSetAt: new Date(2026, 10, 6, 9).toISOString() });
+    renderCard();
+    expect(await screen.findByText('Automatic. Snow is showing until 1 January.')).toBeTruthy();
+    expect(radio('AUTOMATIC').checked).toBe(true);
+    expect(saveBtn().disabled).toBe(true);
+  });
+
+  it('picking a run-out choice again is a change, and SAVE sends it', async () => {
+    const user = userEvent.setup();
+    vi.setSystemTime(new Date(2026, 11, 2, 12));
+    mocks.get.mockResolvedValue({ seasonalEffect: 'off', seasonalEffectSetAt: new Date(2026, 10, 6, 9).toISOString() });
+    renderCard();
+    await screen.findByText(/^Automatic\./);
+    await open(user);
+    await user.click(radio('OFF'));
+    expect(saveBtn().disabled).toBe(false);
+    await user.click(saveBtn());
+    await waitFor(() => expect(mocks.showFlash).toHaveBeenCalledWith('Seasonal effects saved'));
+    expect(mocks.update.mock.calls[0][0]).toEqual({ seasonalEffect: 'off' });
+  });
+
   it('the leave dialog offers no Save: its Save must never publish', async () => {
     const user = userEvent.setup();
     renderCard();

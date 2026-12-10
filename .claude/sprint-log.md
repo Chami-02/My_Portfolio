@@ -11214,3 +11214,19 @@ PF-152 parked by the owner; this went first. **Report: `new mds/Sprint 16/PF-153
 - **`mongoRateLimitStore.test.js` TTL flake** (`silent-failures.md` "PF-154"): give the "closed window" row a `resetAt` the TTL monitor can't reach mid-test, or read with a retry-free design. Not a production bug.
 - **No E2E spec covers Messages** (inbox or SENT): a real reply needs mail on, and E2E runs with mail off. A spec could seed SENT rows directly in `portfolio_e2e`, as the PF-154 browser check did.
 - **RUNBOOK §4.5** stays marked "to confirm" until the rollback rehearsal measures it.
+
+#### Fix on PF-151 — a hand-picked seasonal choice runs out (2026-12-10, `fix/seasonal-auto-return`)
+
+**Report: `new mds/Sprint 16/PF-151-fix-seasonal-auto-return.md`.** Decision: `locked-decisions.md` "PF-151 — a hand-picked choice runs out". Snow did not start on 1 Dec 2026; the owner's live test on 10 Dec proved AUTOMATIC works and the live bundle matched the repo, so a manual choice had been left on. Now a manual choice lasts until the next season edge.
+- Files: `backend/src/models/About.js` (`seasonalEffectSetAt`), `controllers/aboutController.js` (server stamps on every save carrying `seasonalEffect`; drops a client stamp), `frontend/src/utils/seasonalEffect.js` (`effectiveMode`, `nextEdge`, `seasonStatus` "until …"), `ambient/SeasonalEffects.jsx`, `admin/panels/SettingsSeasonalCard.jsx` (choice in force; reminder only when unstamped; one lede sentence) + their tests.
+- Gates: frontend `npm run check` 3,204 tests (149 files) + lint + build; backend `test:coverage` 1,816 (85 suites). Mutants: frontend 11/11 killed (F7 survived at first → added the unreadable-stamp sentence test), backend 3/3 killed in a scratch copy. No real-browser check (no browser tool in that session); owner checks live after deploy.
+- Step 0 of the 2026-12-09 plan: PF-154's deploy (f913766) ran all 4 jobs, migration 016 applied in production, so the CONTRACT for SENT may go ahead. Dependabot auto-merges (#98, #100, #104, #105) started no CI/deploy on master (GITHUB_TOKEN events trigger no workflows); they ship with the next merge.
+- **Outstanding (added 2026-12-10):** Dependabot auto-merges never deploy (GITHUB_TOKEN). Fix = a GitHub App token in `dependabot-automerge.yml` (free, adds a secret); only with the owner's word.
+
+#### Fix — dependency advisories + every open Dependabot update (2026-12-10, same branch/PR #120)
+
+**Report: `new mds/Sprint 16/Fix-dependency-security-updates.md`.** Every PR was red on `Security - Dependency Audit` because of advisories already on master. Owner: do it all in this branch.
+- Hold lifted: `mongoose ^9.13.4` (driver 7.9.1), direct `mongodb` dependency removed, `mongodb-memory-server ^12`, `scripts/run-jest.js` sets `--experimental-vm-modules`, ignore entries gone from `dependabot.yml` (`cookie` stays held).
+- Covers #108 (jsdom 31; 7 transform assertions in CursorGlow/AboutSection/HeroSection tests), #113, #114, #116, #117, #118, #119.
+- Gates: frontend `npm run check` 3,204 (149 files); backend `test:coverage` 1,816 (85 suites, 466 s); E2E 94 passed; `npm audit --audit-level=high` exit 0 on both sides.
+- **Outstanding:** 18 moderate advisories in the backend, all in Jest's own tree (glob/minimatch); below the gate, never on the live site.

@@ -11,8 +11,8 @@ const RateLimit = require('../models/RateLimit');
  * same row here, so the cap is the cap (OWASP API4:2023; NIST SP 800-63B-4
  * §3.2.2 "limit failed authentication attempts").
  *
- * Why not `rate-limit-mongo`: it brings its own `mongodb` driver, and ours is
- * held at ~7.5.0 (NODE-7832). This is one model and one atomic upsert.
+ * Why not `rate-limit-mongo`: it brings its own `mongodb` driver beside
+ * mongoose's. This is one model and one atomic upsert.
  *
  * ONE instance per limiter, each with its own prefix: express-rate-limit
  * refuses a shared store (ERR_ERL_STORE_REUSE), and the prefix keeps two

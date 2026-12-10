@@ -445,7 +445,7 @@ describe('AboutSection (PF-81)', () => {
 
     // jsdom rects are all-zero: mid = 0 + 0 - 450 = -450 → 450 * .05 = 22.5
     expect(portrait(container).style.transform)
-      .toBe('translate3d(0,22.5px,0) scale(1.1)');
+      .toBe('translate3d(0px, 22.5px, 0px) scale(1.1)');
   });
 
   it('updates the portrait transform on scroll, at the 0.05 factor', () => {
@@ -463,14 +463,14 @@ describe('AboutSection (PF-81)', () => {
     flushRaf();
 
     // mid = 200 + 250 - 450 = 0 → no shift at viewport centre
-    expect(img.style.transform).toBe('translate3d(0,0.0px,0) scale(1.1)');
+    expect(img.style.transform).toBe('translate3d(0px, 0px, 0px) scale(1.1)');
 
     mockRect(img, { top: -300, height: 500 });
     act(() => { window.dispatchEvent(new Event('scroll')); });
     flushRaf();
 
     // mid = -300 + 250 - 450 = -500 → 500 * .05 = 25
-    expect(img.style.transform).toBe('translate3d(0,25.0px,0) scale(1.1)');
+    expect(img.style.transform).toBe('translate3d(0px, 25px, 0px) scale(1.1)');
   });
 
   // The scale(1.1) is the effect's, not the markup's. The prototype's

@@ -119,7 +119,7 @@ concluding a documented trap does not apply; reporting a new bug or regression
 
 **▶ NOW: Sprint 16, the FINAL sprint** (plan: `new mds/Sprint 16/PF-140-156-sprint-16-plan.md`).
 - ⚠️ **Light theme: upgrades POST-LAUNCH** — BUGS only; exception: paper `#F5F2EC` (11-02).
-- **LIVE:** `parindragallage.com`, `api.` (Cloudflare, GREY DNS). PF-146 → PF-153 done; PF-152 parked (11-07); PF-154 now.
+- **LIVE:** `parindragallage.com`, `api.` (Cloudflare, GREY DNS). PF-146→154 done; PF-152 parked.
 - **Every doc I create** goes to `new mds/Sprint 16/`.
 
 **Key paths** (full inventory in `sprint-log.md` — grep the filename):
@@ -278,7 +278,7 @@ Where a mistake would be silent, add a test that would catch it.
 **Tooling and gates**
 - `npm test` does not run E2E; unit green + E2E red = removed feature, stale tests.
 - run-jest AND `dev:e2e` load the REAL `backend/.env` → a new outward secret must be stripped there (BLANK them, never `delete` — app.js's dotenv re-adds a missing key; PF-133 found real mail sent since PF-123) or tests send real mail.
-- `mongodb` ≥ 7.6 HANGS every DB test under Jest (NODE-7832) — held at `~7.5.0` + Dependabot ignore; lift steps in `dependabot.yml`.
+- `mongodb` ≥ 7.6 HANGS every DB test under Jest (NODE-7832) without `--experimental-vm-modules` (set in `run-jest.js`); no direct `mongodb` dep.
 - `cookie` 2.x is ESM-only → Jest cannot load it (every backend suite fails); majors ignored in `dependabot.yml` (#39).
 - A required check that never started looks like nothing failing — confirm `All Checks Pass` is listed AND `pass`.
 - After a re-trigger, read the LATEST run, not the merged check list.
@@ -413,7 +413,7 @@ approved before shipping. A fidelity pass that "restores" the export breaks it.*
 - PF-143: home TEXT ONLY (≤6, VIEW ALL); `/certificates/:slug?` big view; PDF = `pg_1`; words FIXED; `EntryListPanel`; certs: 1 tag = 1 pill, pins lead + drag order; demo rows throwaway DBs only.
 - PF-150: terminal GONE → `SiteNumbersBox`: real numbers from day 0, VISITS, 5-VISIT country rule, no LIVE, one hue per subject; own answer.
 - PF-145: own visitor counter, daily totals only; /privacy's words are PROMISES — change them with the behaviour.
-- PF-151: snow 1 Dec→1 Jan, leaves + bats 31 Oct→2 Nov; switch overrides for ALL; in front; admin = right strip; lazy.
+- PF-151: snow 1 Dec→1 Jan, leaves + bats 31 Oct→2 Nov; switch = ALL visitors till next edge; in front; admin = right strip; lazy.
 - PF-153: read = 6 s showing, 1/person/post/day on the SERVER, confirms the visit; `Blog.views` + dated `read` row; rename moves totals + `oldSlugs` forward; 20 new visitors/network/day; Messages: 3-line cards, `?message=` big view, opening ≠ read, bulk = on-screen only; REPLY from the domain, Reply-To main; SEO via `usePageMeta`.
 - PF-154: share card (no stack named) + `|` titles; SENT = own `SentReply` (`recorded:false` = sent, unsaved); `?box=sent`; backup v4; Messages dot 7px.
 - PF-117: a failed load shows `LoadError` (never the empty state, never a form; RETRY own line ≤560px, says "STILL…" if a retry fails); disabled primary has NO glow; `×` gets an invisible 24px hit area, 36–42px buttons stay; strip scrolls the active item into view.

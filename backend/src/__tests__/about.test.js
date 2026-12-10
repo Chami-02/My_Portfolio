@@ -484,6 +484,65 @@ describe('seasonalEffect', () => {
   });
 });
 
+// ── Fix 2026-12-10 — a hand-picked choice runs out; the server stamps when ──
+describe('seasonalEffectSetAt', () => {
+  it('a fresh document has no stamp (old behaviour, no migration)', async () => {
+    const res = await request(app).get('/api/about');
+    expect(res.body.data.seasonalEffectSetAt).toBeUndefined();
+  });
+
+  it('every save of the switch stamps the server clock, publicly readable', async () => {
+    const headers = await authHeader();
+    const before = Date.now();
+    await request(app).put('/api/about').set(headers).send({ seasonalEffect: 'snow' });
+    const first = (await About.findOne()).seasonalEffectSetAt;
+    expect(first.getTime()).toBeGreaterThanOrEqual(before);
+    expect(first.getTime()).toBeLessThanOrEqual(Date.now());
+
+    // The SAME choice again still restamps: re-picking one that ran out starts it again.
+    await new Promise((r) => setTimeout(r, 5));
+    await request(app).put('/api/about').set(headers).send({ seasonalEffect: 'snow' });
+    const second = (await About.findOne()).seasonalEffectSetAt;
+    expect(second.getTime()).toBeGreaterThan(first.getTime());
+
+    const pub = await request(app).get('/api/about');
+    expect(new Date(pub.body.data.seasonalEffectSetAt).getTime()).toBe(second.getTime());
+  });
+
+  it('a profile save never touches the stamp', async () => {
+    const headers = await authHeader();
+    await request(app).put('/api/about').set(headers).send({ seasonalEffect: 'off' });
+    const stamped = (await About.findOne()).seasonalEffectSetAt.getTime();
+
+    await request(app).put('/api/about').set(headers).send({ location: 'Kandy' });
+    expect((await About.findOne()).seasonalEffectSetAt.getTime()).toBe(stamped);
+  });
+
+  it('a profile save on an unstamped document adds no stamp', async () => {
+    const headers = await authHeader();
+    await request(app).put('/api/about').set(headers).send({ location: 'Kandy' });
+    expect((await About.findOne()).seasonalEffectSetAt).toBeUndefined();
+  });
+
+  it('ignores a stamp sent by the client, alone or with the switch', async () => {
+    const headers = await authHeader();
+    const forged = '2001-01-01T00:00:00.000Z';
+
+    await request(app).put('/api/about').set(headers).send({ seasonalEffectSetAt: forged });
+    expect((await About.findOne()).seasonalEffectSetAt).toBeUndefined();
+
+    const before = Date.now();
+    await request(app).put('/api/about').set(headers).send({ seasonalEffect: 'snow', seasonalEffectSetAt: forged });
+    expect((await About.findOne()).seasonalEffectSetAt.getTime()).toBeGreaterThanOrEqual(before);
+  });
+
+  it('a refused switch value stamps nothing', async () => {
+    const headers = await authHeader();
+    await request(app).put('/api/about').set(headers).send({ seasonalEffect: 'blizzard' });
+    expect((await About.findOne())?.seasonalEffectSetAt).toBeUndefined();
+  });
+});
+
 // ── PF-118 batch 2 — timezone is an IANA place, never free text ─────────────
 describe('PUT /api/about — timezone', () => {
   it.each(['Asia/Colombo', 'Europe/London', 'America/Argentina/Buenos_Aires', 'Asia/Kathmandu'])(
