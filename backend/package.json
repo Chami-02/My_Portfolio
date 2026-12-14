@@ -51,7 +51,7 @@
   },
   "dependencies": {
     "@simplewebauthn/server": "^14.2.0",
-    "@vercel/functions": "^3.13.0",
+    "@vercel/functions": "^4.0.0",
     "@zxcvbn-ts/core": "^4.3.0",
     "@zxcvbn-ts/language-common": "^4.2.0",
     "@zxcvbn-ts/language-en": "^4.1.1",
