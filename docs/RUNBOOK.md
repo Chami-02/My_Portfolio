@@ -70,16 +70,28 @@ Production → **Run workflow**, on a commit whose CI is already green.
 **Rule: roll back the CODE, never the database.** Migrations are forward-only:
 a mistake in one is fixed by writing the next numbered migration.
 
-1. Vercel → the **frontend** project → Deployments → find the last good
-   production deployment → **⋯ → Instant Rollback**. Confirm.
-2. If the API changed in the bad release too, do the same in the **backend**
-   project.
-3. Do §2. The site should now be the previous version.
-4. Fix the problem on a new branch, through the normal pull request and §3.
-5. ⚠️ _To confirm in the PF-154 rehearsal before this line is trusted:_ how far
-   back the free plan lets you roll, and what happens to the next deploy after a
-   rollback (Vercel may stop giving it the domain until you press **Undo
-   Rollback**).
+_Rehearsed on both projects on 2026-12-12; these steps are what really happened._
+
+1. Vercel → the **frontend** project → Deployments → click the **Environment:
+   Production** filter first (the list also holds a Preview for every pull
+   request, which never touch the domain).
+2. On the previous production deployment (the row under **Current**) →
+   **⋯ → Instant Rollback**. Check the dialog: *Current* = the bad release,
+   *Previous* = the one to go back to. Write the reason, then **Continue**.
+   It takes seconds; every address (`www`, plain, `.vercel.app`) moves together.
+3. If the API changed in the bad release too, do the same in the **backend**
+   project. Roll back only the half that is broken.
+4. Do §2. The site should now be the previous version (its script file name
+   changes; the API does not report its version, so trust the dashboard's
+   **↺ Production** badge for it).
+5. ⚠️ **While rolled back, new deploys do NOT get the domain** (the newest
+   deployment shows a red **Production ✕**). Fix the problem on a new branch,
+   through the normal pull request and §3, then on the new deployment
+   **⋯ → Undo Rollback** (or promote it). Do §2 again.
+
+**Limits of the free (Hobby) plan:** you can roll back to the **previous**
+production deployment only, and old deployments are deleted after a while, so
+one step back is the whole safety net.
 
 ## 5. Restore the database
 

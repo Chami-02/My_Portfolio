@@ -10,15 +10,24 @@ MAJOR changes something people relied on. Each release has a matching git tag
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-16
+
 ### Fixed
 
 - A hand-picked seasonal effect now ends at the next season change, so a
   forgotten choice can no longer stop the snow from starting.
+- Safe dependency updates merge themselves again (GitHub had started blocking
+  the trigger the auto-merge used).
 
 ### Security
 
 - Updated the database libraries and `cross-spawn` to versions without known
   critical or high advisories.
+- Updated every package Dependabot proposed in December, including `helmet` 9.
+- Section names in the admin panel can no longer slow the API down with a
+  crafted input (a ReDoS warning from code scanning).
+- The test tools' `glob` and `minimatch` moved to fixed versions, so no
+  dependency advisory remains open.
 
 ## [1.0.0] - 2026-11-07
 
@@ -66,5 +75,6 @@ The first public release.
 - An hourly health check of the live site.
 - Written runbook: [`docs/RUNBOOK.md`](docs/RUNBOOK.md).
 
-[Unreleased]: https://github.com/Chami-02/My_Portfolio/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/Chami-02/My_Portfolio/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/Chami-02/My_Portfolio/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Chami-02/My_Portfolio/releases/tag/v1.0.0

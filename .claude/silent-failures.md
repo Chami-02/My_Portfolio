@@ -4405,3 +4405,27 @@ relative`), never with a percentage height inside a grid/flex frame. A plain BLO
 - **One Lighthouse run can lie by 50 points.** Live home on the phone preset: 45 (TBT 4,500 ms, one "Unattributable" 4.3 s task) on the first run, then 92 and 97. Run 3+ times and take the median before calling anything a finding.
 - **A layout shift caused by slow data does not reproduce locally under Lighthouse's default throttling**: `simulate` throttles the CALCULATION, not the requests, so a local API answers before first paint and CLS reads 0. `--throttling-method=devtools` slows the real requests and reproduced live's 0.926 (0.928).
 - **`await user.click()` returns before an ASYNC click handler finishes** (`await mutateAsync()` then navigate). An assertion on the result right after the click passes alone and fails under coverage load: `SentRepliesPanel` "deletes that one, then shows the next" failed once in a full gate. Wrap the after-effect in `waitFor` / `findBy*`.
+
+
+### GitHub blocked `pull_request_target`: the auto-merge died with no error (2026-12-16)
+Since 2026-12-02 GitHub blocks `pull_request_target` by default in public repos.
+`dependabot-automerge.yml` used it, so EVERY run ended `startup_failure` with
+**zero jobs**: no log, `gh run view` only says "likely a workflow file issue",
+actionlint is clean, the file had not changed since October. Seen as: safe
+updates (#121, #122, #125) sat green and unmerged for days. Last success
+2026-11-30, first failure 2026-12-07. Fix: trigger `pull_request` (a Dependabot
+run then gets a read-only token unless `permissions:` asks — ours does).
+**Tell:** a workflow that "fails" in 0 s with 0 jobs is a platform/policy refusal,
+not your code. Check the run page signed in, and GitHub's changelog.
+
+### CodeQL's ReDoS alert judged the regex ALONE (2026-12-16)
+`js/polynomial-redos` on `slugify`'s `^-+|-+$`: unreachable, because the replace
+before it collapses dash runs to one. A timing test passed against the OLD code
+too → deleted as vacuous. Fixed by the equivalent linear `^-|-$`. A static
+analyser sees one expression; check the data flow before writing a guard.
+
+### `overrides` lifts a transitive fix the parent hasn't taken (2026-12-16)
+4 medium alerts (glob ≤14.0.5, minimatch ≤11.0.7) lived only inside Jest 30.5.2,
+which pins glob ^13 / minimatch ^10. `overrides` forces glob ^14.0.6 + minimatch
+^11.0.8; full suite 1,817 green with identical coverage. **Remove the two entries
+once Jest's own ranges include the fixed versions** (`npm ls glob minimatch`).

@@ -11230,3 +11230,13 @@ PF-152 parked by the owner; this went first. **Report: `new mds/Sprint 16/PF-153
 - Covers #108 (jsdom 31; 7 transform assertions in CursorGlow/AboutSection/HeroSection tests), #113, #114, #116, #117, #118, #119.
 - Gates: frontend `npm run check` 3,204 (149 files); backend `test:coverage` 1,816 (85 suites, 466 s); E2E 94 passed; `npm audit --audit-level=high` exit 0 on both sides.
 - **Outstanding:** 18 moderate advisories in the backend, all in Jest's own tree (glob/minimatch); below the gate, never on the live site.
+
+#### Fix — security alerts + auto-merge trigger + v1.0.1 (2026-12-16, `fix/security-alerts-automerge`)
+
+**Report: `new mds/Sprint 16/Fix-security-alerts-and-automerge.md`.** Before it: the owner merged all 8 December Dependabot PRs (#122–#129; #121 superseded by #129), deploy `29dc50e` 4/4 green, smoke 6/6, helmet 9 headers checked live.
+- `.github/workflows/dependabot-automerge.yml`: `pull_request_target` → `pull_request` (GitHub blocked the former 2026-12-02; every run `startup_failure` since 12-07).
+- `backend/package.json` `overrides`: glob ^14.0.6, minimatch ^11.0.8 → Dependabot alerts #66 #76 #84 #85 (all dev-only, in Jest).
+- `skillCategoryController.js` `slugify` end-trim `^-|-$` (CodeQL #87, unreachable in practice) + behaviour test; `ErrorBoundary.jsx` drops unused `state.error` (CodeQL #88).
+- `docs/RUNBOOK.md` §4 rewritten from the 2026-12-12 rehearsal; `CHANGELOG.md` `[1.0.1]`; `frontend/package.json` 1.0.1.
+- Gates: frontend `npm run check` 3,204 (149 files); backend `test:coverage` 1,817 (85 suites); `npm audit` 0 both sides; actionlint clean. E2E not run locally (nothing a spec covers changed; CI runs it).
+- **Outstanding:** auto-merges still never DEPLOY (GITHUB_TOKEN) → GitHub App token, only with the owner's word. Remove the glob/minimatch overrides when Jest takes the fixes. Suggested: `/api/health` reports its commit (rehearsal gap).
