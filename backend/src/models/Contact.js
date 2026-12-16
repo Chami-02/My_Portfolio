@@ -52,9 +52,8 @@ const contactSchema = new mongoose.Schema(
       default: null,
     },
     // PF-153 kept the owner's replies here as `replies`. PF-154 moved them to
-    // their own SENT record (SentReply.js), which outlives a deleted message.
-    // Rows written before still carry the old copy until the contract step a
-    // release later removes it; nothing reads it (contactController.withReplies).
+    // their own SENT record (SentReply.js), which outlives a deleted message;
+    // migration 016 copied the old ones across and 017 removed the arrays.
   },
   { timestamps: true }
 );

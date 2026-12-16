@@ -145,8 +145,9 @@ const submitContact = async (req, res, next) => {
 /**
  * PF-154 — each message with the replies the owner sent to it, read from the
  * SENT record (models/SentReply.js), oldest first. That record is the one
- * source: a row still carrying PF-153's own `replies` copy has it dropped here,
- * so the two can never disagree (migration 016 moved those copies across).
+ * source: a stray PF-153 `replies` copy (removed from the data by migration
+ * 017, but a database that never ran it could still hold one) is dropped here,
+ * so the two can never disagree.
  */
 const withReplies = async (messages) => {
   const docs = messages.map((m) => (typeof m.toObject === 'function' ? m.toObject() : m));
