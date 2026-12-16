@@ -28,17 +28,22 @@
 # statement of what is inside. A single, ungrouped PR (e.g. a security fix) is
 # judged on its own dependency type instead.
 #
-# ⚠️ WHY `pull_request_target` IS SAFE HERE: that trigger runs with a token that
-# can write to the repo. It is dangerous when a workflow CHECKS OUT and RUNS the
-# pull request's code. This one never checks anything out — it only reads the
-# PR's metadata and calls `gh pr merge`. It is the trigger GitHub's own
-# documentation uses for exactly this job.
+# ⚠️ WHY `pull_request`, NOT `pull_request_target` (changed 2026-12-16): since
+# 2026-12-02 GitHub BLOCKS `pull_request_target` by default in public repos.
+# Every run here ended in `startup_failure` with zero jobs — no error in the
+# file (actionlint clean), nothing merged, and it looked like nothing at all.
+# On `pull_request` a Dependabot-triggered run gets a READ-ONLY token unless the
+# workflow asks for more, which `permissions:` below does. Still safe: this
+# workflow never checks out or runs the PR's code — it reads the PR's metadata
+# and calls `gh pr merge`. The `if:` keeps it to Dependabot's own PRs.
+# Side effect worth knowing: the workflow file now comes from the PR branch,
+# so review any Dependabot PR that edits a workflow before merging it.
 #
 # Prerequisite: Settings → General → "Allow auto-merge" must be ticked.
 
 name: Dependabot auto-merge
 
-on: pull_request_target
+on: pull_request
 
 permissions:
   contents: write        # needed to merge

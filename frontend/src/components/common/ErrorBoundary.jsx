@@ -8,7 +8,7 @@ export class ErrorBoundary extends Component {
 
   constructor(props) {
     super(props);
-    this.state = { hasError: false, error: null };
+    this.state = { hasError: false };
   }
 
   /**
@@ -27,11 +27,13 @@ export class ErrorBoundary extends Component {
    */
   retry = async () => {
     await this.context?.refetchQueries();
-    this.setState({ hasError: false, error: null });
+    this.setState({ hasError: false });
   };
 
-  static getDerivedStateFromError(error) {
-    return { hasError: true, error };
+  // The error itself is logged in componentDidCatch; the reader only ever sees
+  // plain words (PF-144), so state keeps the flag alone (CodeQL, 2026-12-16).
+  static getDerivedStateFromError() {
+    return { hasError: true };
   }
 
   componentDidCatch(error, info) {

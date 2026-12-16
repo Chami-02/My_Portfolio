@@ -40,9 +40,17 @@ const ensureDefaults = async () => {
   }
 };
 
-/** "Soft Skills" → "soft-skills"; collisions get "-2", "-3"… */
+/**
+ * "Soft Skills" → "soft-skills"; collisions get "-2", "-3"…
+ *
+ * The first replace collapses every run of other characters into ONE dash, so
+ * only a single dash can sit at either end, and `^-|-$` trims it. The old
+ * `^-+|-+$` did the same; CodeQL flagged it as polynomial (js/polynomial-redos,
+ * 2026-12-16), which judged the pattern alone — the collapse above means long
+ * dash runs never reached it. The simpler pattern says what is really true.
+ */
 const slugify = (label) =>
-  label.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'section';
+  label.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'section';
 
 const uniqueKey = async (label) => {
   const base = slugify(label);

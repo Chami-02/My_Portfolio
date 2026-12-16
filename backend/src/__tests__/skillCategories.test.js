@@ -89,6 +89,16 @@ describe('POST /api/skill-categories', () => {
     expect(slugify('Cloud & DevOps!')).toBe('cloud-devops');
     expect(slugify('***')).toBe('section');
   });
+
+  // CodeQL js/polynomial-redos (2026-12-16): the end-trim was `^-+|-+$`. It was
+  // never reachable (the first replace leaves single dashes only), so there is
+  // no speed test: the old code was fast too, and such a test could not fail.
+  it('slugify trims every leading and trailing run, as before', () => {
+    expect(slugify('--Soft -- Skills--')).toBe('soft-skills');
+    expect(slugify('  !!Tools!!  ')).toBe('tools');
+    expect(slugify('a')).toBe('a');
+    expect(slugify('-')).toBe('section');
+  });
 });
 
 describe('PUT /api/skill-categories/:id — rename', () => {

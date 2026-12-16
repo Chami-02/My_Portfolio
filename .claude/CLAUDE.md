@@ -175,8 +175,8 @@ Single test: `npx vitest run <path>` / `npm test -- <path>` or `-t "name"`.
   passes on `master` (`workflow_run`), behind two approvals (Migrate, Deploy).
 - **Bots on `master`:** Dependabot + `dependabot-automerge.yml`
   (dev tools/Actions patch-minor auto; site + build tools patch auto;
-  majors wait), `health-check.yml` hourly, CodeQL. Auto-merges move `master`:
-  sync with `git merge origin/master`, then `npm install`.
+  majors wait; `pull_request`: `_target` BLOCKED 12-02),
+  `health-check.yml` hourly, CodeQL. Sync: `git merge origin/master`, `npm install`.
 
 ## Architecture
 
@@ -424,7 +424,7 @@ approved before shipping. A fidelity pass that "restores" the export breaks it.*
   only. Never propose a paid add-on.
 - macOS, zsh: `brew`, `jq`, `sed -i ''`. Backend :5050 (Docker internal :5000).
   E2E: `portfolio_e2e`, backend 5055, frontend 5174.
-- Kill servers with `lsof -sTCP:LISTEN -ti:PORT | xargs kill` — the `-sTCP:LISTEN`
+- Kill servers with `lsof -sTCP:LISTEN -ti:PORT | xargs kill`; the `-sTCP:LISTEN`
   is mandatory (a bare `lsof -ti` also kills Chrome). Use `-a` to AND selectors. Never `pkill` by name (PF-140).
 - Frontend tests in per-module `__tests__/`; shared helpers in `src/test/`
   (`leadsWithIcon.js`); cross-cutting guards in `styles/__tests__/`.
