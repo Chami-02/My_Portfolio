@@ -11240,3 +11240,11 @@ PF-152 parked by the owner; this went first. **Report: `new mds/Sprint 16/PF-153
 - `docs/RUNBOOK.md` §4 rewritten from the 2026-12-12 rehearsal; `CHANGELOG.md` `[1.0.1]`; `frontend/package.json` 1.0.1.
 - Gates: frontend `npm run check` 3,204 (149 files); backend `test:coverage` 1,817 (85 suites); `npm audit` 0 both sides; actionlint clean. E2E not run locally (nothing a spec covers changed; CI runs it).
 - **Outstanding:** auto-merges still never DEPLOY (GITHUB_TOKEN) → GitHub App token, only with the owner's word. Remove the glob/minimatch overrides when Jest takes the fixes. Suggested: `/api/health` reports its commit (rehearsal gap).
+
+#### Fix — CONTRACT for SENT: migration 017 (2026-12-17, `chore/sent-replies-contract`, owner: no ticket number)
+
+**Report: `new mds/Sprint 16/Fix-sent-replies-contract.md`.** Closes PF-154's Outstanding "CONTRACT for SENT".
+- `backend/src/migrations/017-contact-replies-removal.js`: `$unset contacts.replies`. Judges every entry by 016's key: in SENT → drop; not in SENT + 016 recorded → owner deleted it in SENT → drop; not in SENT + 016 NOT recorded → BLOCKED; text without a readable `sentAt` → BLOCKED (016 skipped it: only copy); no text → drop. Counts first; any BLOCKED → writes nothing, exit 1 (stops Deploy). One `BLOCKING` set drives rows AND refusal (mutant M4 found two definitions).
+- `models/Contact.js` + `contactController.withReplies` comments; the stray-copy drop in `withReplies` stays (a DB that never ran 017).
+- Tests: `017-contact-replies-removal.test.js` 15. Mutants 8/8 killed (M4 survived first → fixed). Backend `test:coverage` 1,832 (86 suites). Dry run on `portfolio_dev`: already clean. Frontend untouched.
+- Production: the deploy's Plan job prints the dry run before the Migrate approval.

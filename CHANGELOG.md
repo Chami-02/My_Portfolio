@@ -10,6 +10,12 @@ MAJOR changes something people relied on. Each release has a matching git tag
 
 ## [Unreleased]
 
+### Removed
+
+- The old copies of sent replies kept inside each message (replaced by
+  Messages → SENT in 1.0.0) are removed from the database. A reply that exists
+  only in an old copy is never deleted: the change refuses and stops the deploy.
+
 ## [1.0.1] - 2026-12-16
 
 ### Fixed
