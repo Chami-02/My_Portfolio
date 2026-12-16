@@ -1,15 +1,24 @@
 # parindragallage.com
 
+[![Live site](https://img.shields.io/website?url=https%3A%2F%2Fparindragallage.com&label=parindragallage.com&up_message=live)](https://parindragallage.com)
+[![Release](https://img.shields.io/github/v/release/Chami-02/My_Portfolio)](https://github.com/Chami-02/My_Portfolio/releases/latest)
 [![CI Pipeline](https://github.com/Chami-02/My_Portfolio/actions/workflows/ci.yml/badge.svg)](https://github.com/Chami-02/My_Portfolio/actions/workflows/ci.yml)
+[![Deploy to Production](https://github.com/Chami-02/My_Portfolio/actions/workflows/deploy.yml/badge.svg)](https://github.com/Chami-02/My_Portfolio/actions/workflows/deploy.yml)
+[![Production health check](https://github.com/Chami-02/My_Portfolio/actions/workflows/health-check.yml/badge.svg)](https://github.com/Chami-02/My_Portfolio/actions/workflows/health-check.yml)
 [![CodeQL](https://github.com/Chami-02/My_Portfolio/actions/workflows/codeql.yml/badge.svg)](https://github.com/Chami-02/My_Portfolio/actions/workflows/codeql.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
-The source code for **parindragallage.com**: a production-ready personal portfolio, blog, and content-management platform.
+The source code for **[parindragallage.com](https://parindragallage.com)**: a production-ready personal portfolio, blog, and content-management platform.
+
+**Live:** https://parindragallage.com · **Releases:** [v1.0.0 (7 November 2026) and later](https://github.com/Chami-02/My_Portfolio/releases) · **Changes:** [CHANGELOG.md](./CHANGELOG.md)
 
 The project combines a public React site with a protected administration area and an Express/MongoDB API. Content such as projects, skills, blog posts, education, certificates, profile information, messages, analytics, media, and the downloadable CV can be managed without changing frontend source files.
 
 ## Contents
 
+- [Screenshots](#screenshots)
 - [Highlights](#highlights)
+- [Engineering highlights](#engineering-highlights)
 - [Architecture](#architecture)
 - [Technology](#technology)
 - [Getting started with Docker](#getting-started-with-docker)
@@ -22,7 +31,21 @@ The project combines a public React site with a protected administration area an
 - [Project structure](#project-structure)
 - [Deployment](#deployment)
 - [Security](#security)
+- [Roadmap](#roadmap)
+- [Changelog](#changelog)
 - [Contributing](#contributing)
+
+## Screenshots
+
+| Home (dark) | Home (light) |
+| --- | --- |
+| ![The home page in the dark theme](docs/readme/home-dark.webp) | ![The home page in the light theme](docs/readme/home-light.webp) |
+| **Blog** | **A project page** |
+| ![The blog listing with search and tag filters](docs/readme/blog-dark.webp) | ![A project detail page](docs/readme/project-dark.webp) |
+| **Admin: overview** | **Admin: blog panel** |
+| ![The admin overview with content counts](docs/readme/admin-overview.webp) | ![The admin blog panel listing posts](docs/readme/admin-blog.webp) |
+
+Public pages are from the live site. The admin screenshots use the throwaway end-to-end test database (`portfolio_e2e`) and its demo content, never real data.
 
 ## Highlights
 
@@ -54,28 +77,37 @@ The project combines a public React site with a protected administration area an
 - Separate development, test, and end-to-end database conventions.
 - Unit tests, coverage thresholds, browser end-to-end tests, dependency audits, credential scanning, and CodeQL analysis in GitHub Actions.
 
+## Engineering highlights
+
+- **Two human approvals to production.** Merging to `master` runs CI again; `deploy.yml` then waits for an approval to apply database migrations (after printing a dry run) and a second approval to deploy both Vercel projects, followed by an automatic smoke test of the live site and API. Rollback has been rehearsed on both projects.
+- **Migrations expand, then contract.** Numbered, idempotent scripts with a checksum guard; a field is removed only a release after the code stops reading it, and a removal refuses to run if it would destroy the only copy of anything.
+- **Sign-in built to current standards** (OWASP ASVS, NIST SP 800-63B-4): passkeys (WebAuthn), Google sign-in and passwords for one owner; a 15-minute access token in memory and a rotating refresh token in an `httpOnly` `__Host-` cookie with reuse detection; revocable sessions, new-device alerts, a daily digest of failed sign-ins, breached-password checks and emailed codes for password changes.
+- **Privacy by design.** The visitor counter stores daily totals only: no cookies and no IP addresses.
+- **Tested in depth.** 3,204 frontend tests (Vitest), 1,832 backend tests (Jest, in-memory MongoDB per worker) and 94 browser tests (Playwright), with coverage thresholds and mutation testing for new guard logic.
+- **Security automation.** `npm audit` blocks high and critical advisories, CodeQL runs the security-and-quality suite on every pull request and weekly, secret scanning with push protection is on, and Dependabot proposes grouped weekly updates that merge themselves when safe.
+- **Free tiers only.** Vercel, MongoDB Atlas M0, Cloudinary and Resend; the domain is the only cost.
+
 ## Architecture
 
-```text
-Browser
-  │
-  ├── React + Vite + React Router
-  │       └── Axios / TanStack Query
-  │
-  └── Express API
-          ├── MongoDB / Mongoose
-          ├── Cloudinary       (media and CV storage)
-          ├── Google OAuth      (optional admin sign-in)
-          ├── WebAuthn          (optional passkeys)
-          └── Resend            (optional email delivery)
+```mermaid
+flowchart LR
+  V[Visitor's browser] -->|parindragallage.com| CF[Cloudflare DNS]
+  CF --> FE[Vercel: React site<br/>static files on a CDN]
+  FE -->|api.parindragallage.com| BE[Vercel: Express API<br/>serverless functions]
+  BE --> DB[(MongoDB Atlas<br/>portfolio_prod)]
+  BE --> CL[Cloudinary<br/>pictures and CV]
+  BE --> RS[Resend<br/>email]
+  BE --> GO[Google OAuth<br/>optional sign-in]
+  GH[GitHub Actions] -->|deploy.yml, after two approvals| FE
+  GH --> BE
 ```
 
 The repository is organized into two independently installable applications:
 
-- `frontend/` — React 19 single-page application built with Vite and served by nginx in the production container.
-- `backend/` — Express 5 API using MongoDB and Mongoose. It can run as a Node.js service or deploy as the API project described in the operational runbook.
+- `frontend/` — React 19 single-page application built with Vite. In production it is served by Vercel's CDN; the `Dockerfile` and `nginx.conf` are used only by the local Docker stack.
+- `backend/` — Express 5 API using MongoDB and Mongoose. It runs as a Node.js service locally and as Vercel serverless functions in production, as described in the operational runbook.
 
-In development, Vite proxies `/api` requests to the backend. Docker Compose exposes the frontend at `http://localhost:5173` and the backend at `http://localhost:5050`.
+Docker Compose exposes the frontend at `http://localhost:5173` and the backend at `http://localhost:5050`. Inside the Docker stack, Vite proxies `/api` to the backend container. Outside Docker there is no proxy: the frontend calls the absolute `VITE_API_URL`.
 
 ## Technology
 
@@ -217,6 +249,9 @@ Copy [`backend/.env.example`](./backend/.env.example) to `backend/.env` for loca
 | `CLOUDINARY_CLOUD_NAME` / `CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET` | Optional media storage credentials |
 | `CLOUDINARY_FOLDER` | Cloudinary folder prefix |
 | `RESEND_API_KEY` | Optional email delivery credential |
+| `TEST_MONGO_URI` | Optional: run the backend tests against a real MongoDB instead of the in-memory one (the database name is still forced to `portfolio_test`) |
+| `CRON_SECRET` | Protects the scheduled daily sign-in digest route; leave blank locally to keep it off |
+| `SEED_ADMIN_PASSWORD` | Password `npm run seed` gives the admin account. Required for any database that is not a throwaway (`_dev`, `_test`, `_e2e`, `_ci`); see `backend/.env.e2e.example` |
 
 For browser end-to-end testing, use [`backend/.env.e2e.example`](./backend/.env.e2e.example) as the template. The E2E environment deliberately uses a separate database and keeps real email and Cloudinary credentials disabled.
 
@@ -236,7 +271,10 @@ Run commands from `frontend/`.
 | `npm run lint` | Run ESLint |
 | `npm run test:run` | Run the Vitest suite once |
 | `npm run test:coverage` | Run Vitest with coverage |
-| `npm run test:e2e` | Run Playwright browser tests |
+| `npm test` | Run Vitest in watch mode |
+| `npm run test:e2e` | Run Playwright browser tests (refuses unless the backend is on an `e2e`/`test` database) |
+| `npm run test:e2e:ui` | Open Playwright's interactive test runner |
+| `npm run test:e2e:debug` | Run Playwright step by step with the inspector |
 | `npm run check` | Run linting, coverage, and the production build |
 
 ### Backend
@@ -246,14 +284,17 @@ Run commands from `backend/`.
 | Command | Description |
 | --- | --- |
 | `npm run dev` | Start the API with Node's watch mode |
+| `npm run dev:e2e` | Start the API on port 5055 against `portfolio_e2e`, for browser tests |
 | `npm start` | Start the API |
-| `npm run seed` | Seed application data |
+| `npm run seed` | ⚠️ **Wipes** projects, skills, skill sections, blog posts, the profile, the admin user with its passkeys, sign-in history, rate-limit counts and vocabulary, then reseeds them (education and certificates too on throwaway databases) |
+| `npm run seed:e2e` | Reseed the `portfolio_e2e` database |
 | `npm run migrate` | Apply pending migrations |
 | `npm run migrate:status` | Show migration status |
 | `npm run migrate:dry` | Preview pending migration changes |
 | `npm run migrate:baseline` | Mark the current database as the migration baseline |
-| `npm run migrate:verify` | Verify migration idempotence |
+| `npm run migrate:verify` | Verify migration idempotence (seeds and migrates a throwaway database; refuses `portfolio_test`, use `portfolio_ci`) |
 | `npm test` | Run the Jest suite |
+| `npm run test:watch` | Run Jest in watch mode |
 | `npm run test:coverage` | Run Jest with coverage |
 | `npm run test:atlas` | Run the Atlas-backed test mode |
 | `npm run admin:password` | Set an administrator password interactively |
@@ -279,8 +320,10 @@ npm run test:e2e
 
 cd ../backend
 npm test
-npm run migrate:verify
+MONGO_URI=mongodb://localhost:27017/portfolio_ci npm run migrate:verify
 ```
+
+`npm run seed` deletes and rewrites content in whatever database `MONGO_URI` names, so never point it at real data. `npm run migrate:verify` leaves seeded data behind and refuses `portfolio_test` (the Jest suite's database); give it a database of its own such as `portfolio_ci`, as CI does.
 
 The backend Jest suite is configured with global coverage thresholds of 70% statements, 60% branches, 70% functions, and 70% lines. Frontend Vitest coverage is configured with 70% statements, 55% branches, 70% functions, and 70% lines.
 
@@ -354,27 +397,38 @@ Authentication, validation, rate limiting, caching, upload handling, database co
 │   │   ├── routes/          # API route modules
 │   │   ├── services/        # Email, storage, auth, sessions, backups
 │   │   ├── utils/           # Shared backend helpers
+│   │   ├── __tests__/       # Jest suites and in-memory MongoDB setup
 │   │   ├── app.js           # Express application
+│   │   ├── seed.js          # Demo/initial data (wipes what it seeds)
 │   │   └── server.js        # Runtime entry point
-│   └── scripts/             # Smoke tests, migration checks, admin utilities
+│   └── scripts/             # Test runner, smoke test, migration checks, admin utilities
 ├── frontend/
 │   ├── src/
+│   │   ├── assets/          # Bundled images (hero, portrait, logo)
 │   │   ├── components/      # Shared, layout, project, and admin UI
 │   │   ├── data/            # Static portfolio data
 │   │   ├── hooks/           # React hooks and query integration
+│   │   ├── lib/             # The TanStack Query client
 │   │   ├── pages/           # Public and admin pages
 │   │   ├── providers/       # Theme, motion, and splash providers
 │   │   ├── services/        # API service modules
 │   │   ├── styles/          # Global styles and style tests
-│   │   └── utils/            # UI and form helpers
+│   │   ├── test/            # Shared test setup and helpers
+│   │   └── utils/           # UI and form helpers
 │   ├── e2e/                 # Playwright scenarios
 │   ├── public/              # Static assets
 │   ├── Dockerfile           # Vite build + nginx runtime image
 │   └── nginx.conf           # SPA fallback and security headers
 ├── docs/
 │   ├── RUNBOOK.md           # Production operations and incident response
-│   └── design/              # Design references and prototypes
-├── .github/workflows/       # CI, deployment, health checks, and CodeQL
+│   ├── design/              # Design references and prototypes
+│   └── readme/              # Screenshots used in this README
+├── postman/                 # Postman collection for the API
+├── .github/
+│   ├── workflows/           # CI, deployment, health checks, CodeQL, Dependabot auto-merge
+│   └── dependabot.yml       # Weekly dependency updates
+├── CHANGELOG.md             # Every release, newest first
+├── LICENSE                  # MIT
 └── docker-compose.yml       # Local frontend, backend, MongoDB, and Mongo Express
 ```
 
@@ -403,6 +457,18 @@ Production changes should go through the pull-request workflow. The deployment w
 - Keep Cloudinary, OAuth, email, and database credentials in the deployment platform's secret store.
 - Rotate credentials immediately if they are exposed; deleting a commit or message does not invalidate a leaked secret.
 - Review [`docs/RUNBOOK.md`](./docs/RUNBOOK.md) for rollback, outage response, database restore, secret rotation, and administrator lockout procedures.
+
+## Roadmap
+
+Planned upgrades after the first release:
+
+- **Visitor answers in the Messages panel:** when a visitor answers a reply, a copy also appears under the original message in the admin panel (today it reaches the owner's email only).
+- **Light-theme upgrade:** a polish pass on the light theme, guided by visitor feedback.
+- **Logo polish:** a refined logo and tab icon.
+
+## Changelog
+
+Every release is recorded in [CHANGELOG.md](./CHANGELOG.md) (Keep a Changelog, Semantic Versioning), with a matching [GitHub Release](https://github.com/Chami-02/My_Portfolio/releases) for each tag.
 
 ## Contributing
 
