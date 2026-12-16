@@ -486,4 +486,6 @@ Please do not include credentials, production data, database dumps, generated co
 
 ## License
 
-This project is licensed under the [MIT License](./LICENSE).
+The **code** is licensed under the [MIT License](./LICENSE).
+
+**Personal content is not:** the photographs, logo, share image, CV, blog post text, the screenshots in `docs/readme/` and the design in `docs/design/` are © Parindra Gallage, all rights reserved. Please don't reuse them.
