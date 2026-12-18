@@ -15,6 +15,7 @@ const notFound           = require('./middleware/notFound');
 const errorHandler       = require('./middleware/errorHandler');
 const { noStore, purgeOnWrite } = require('./middleware/cache');
 const { parseJson }      = require('./middleware/bodyParsers');
+const { MOUNTS }         = require('./routes');
 
 const app = express();
 
@@ -59,8 +60,12 @@ app.get('/api/health', async (_req, res) => {
 // what it is instead of a 404. No database call: like /api/health it must
 // answer during an outage, and it sits before the connectDB() middleware.
 app.get('/', (_req, res) => {
-  res.json({ status: 'ok', service: 'portfolio-api', health: '/api/health' });
+  res.json({ status: 'ok', service: 'portfolio-api', health: '/api/health', docs: '/api/docs' });
 });
+
+// PF-152 — the API docs page. Before connectDB() for the same reason as the
+// health check: it reads only files, so it must open during a database outage.
+app.use('/api/docs', require('./routes/docsRoutes'));
 
 app.use(async (_req, _res, next) => {
   try {
@@ -74,23 +79,9 @@ app.use(async (_req, _res, next) => {
 app.use(purgeOnWrite);                           // PF-128 — a signed-in SAVE clears the CDN copy
 
 // ── API Routes ────────────────────────────────────────────────────────────────
-   app.use('/api/projects', require('./routes/projectRoutes'));   
-   app.use('/api/skills',   require('./routes/skillRoutes'));     
-   app.use('/api/skill-categories', require('./routes/skillCategoryRoutes')); // PF-114 — owner-managed sections
-   app.use('/api/contact',  require('./routes/contactRoutes'));   
-   app.use('/api/blog',     require('./routes/blogRoutes'));      
-   app.use('/api/about',    require('./routes/aboutRoutes'));
-   app.use('/api/auth',     require('./routes/authRoutes'));
-   app.use('/api/resume',   require('./routes/resumeRoutes'));   // PF-60 — public CV download
-   app.use('/api/vocabulary', require('./routes/vocabularyRoutes')); 
-   app.use('/api/dashboard', require('./routes/dashboardRoutes')); // PF-110 — admin counts, one call
-   app.use('/api/backup',   require('./routes/backupRoutes'));    // PF-135 — the Settings backup download
-   app.use('/api/cron',     require('./routes/cronRoutes'));      // PF-133 — the daily digest (Vercel Cron)
-   app.use('/api/education',    require('./routes/educationRoutes'));   // PF-143
-   app.use('/api/certificates', require('./routes/certificateRoutes')); // PF-143
-   app.use('/api/visits',   require('./routes/visitRoutes'));     // PF-145 — the visitor counter
-   app.use('/api/sitemap.xml', require('./routes/sitemapRoutes')); // PF-146 — the page list for search engines
-   app.use('/api/site-numbers', require('./routes/siteNumbersRoutes')); // PF-150 — the home page's public totals
+// PF-152 — the list lives in routes/index.js so the API docs guard reads the
+// same routers the server mounts. Add a router THERE, never with app.use here.
+for (const [path, router] of MOUNTS) app.use(path, router);
 
 // ── Error handling ── MUST BE LAST ───────────────────────────────────────────
 app.use(notFound);      // Catch any unmatched routes and create a 404 AppError

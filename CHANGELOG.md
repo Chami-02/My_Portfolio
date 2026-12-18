@@ -10,6 +10,15 @@ MAJOR changes something people relied on. Each release has a matching git tag
 
 ## [Unreleased]
 
+### Added
+
+- API documentation at `api.parindragallage.com/api/docs`: every route, what it
+  takes and returns, its errors and whether it needs sign-in (OpenAPI 3.1,
+  shown with Swagger UI, read-only). A test fails if the docs and the real
+  routes ever disagree.
+- A complete Postman collection, generated from the same description, replacing
+  the old partial one.
+
 ### Removed
 
 - The old copies of sent replies kept inside each message (replaced by

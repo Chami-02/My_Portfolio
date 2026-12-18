@@ -117,10 +117,9 @@ concluding a documented trap does not apply; reporting a new bug or regression
 | PF-126 (+ 3 fixes) | migration guard, deploy pipeline | merged; `deploy.yml` = ONLY path to prod |
 | Sprint 15 (PF-123 → PF-144) | speed + auth + email + Settings | **closed** 2026-11-04 — PR #81 `a5acdb0` |
 
-**▶ NOW: Sprint 16, the FINAL sprint** (plan: `new mds/Sprint 16/PF-140-156-sprint-16-plan.md`).
+**▶ NOW: Sprint 16, the FINAL sprint** (plan `new mds/Sprint 16/PF-140-156-sprint-16-plan.md`; every doc I create goes there).
 - ⚠️ **Light theme: upgrades POST-LAUNCH** — BUGS only; exception: paper `#F5F2EC` (11-02).
-- **LIVE:** `parindragallage.com`, `api.` (Cloudflare, GREY DNS). PF-146→154 done; PF-152 parked.
-- **Every doc I create** goes to `new mds/Sprint 16/`.
+- **LIVE:** `parindragallage.com`, `api.` (Cloudflare, GREY DNS). PF-146→155 done; PF-152 built.
 
 **Key paths** (full inventory in `sprint-log.md` — grep the filename):
 - `frontend/src/styles/`: `global.css` (Tailwind only), `tokens.css`,
@@ -132,7 +131,7 @@ concluding a documented trap does not apply; reporting a new bug or regression
   `hooks/useFormGuard.js`, `services/multipart.js`.
 - Guards: `styles/__tests__/adminFoundation.test.js` (`PHASE_2_SHEETS` and
   `REBUILT_JSX` are EXPLICIT lists), `cutover.test.js` (all of `src/`),
-  `revealTransition.test.js`, `stickyOverflow.test.js`, `keyframes.test.js`.
+  `revealTransition.test.js`, `stickyOverflow.test.js`, `keyframes.test.js`; backend `openapi.test.js`.
 - `/admin` + `/admin/login` mount the SITE's ambient layer; `.shell` paints no
   background. Every count-changing mutation calls `refreshDashboard(qc)` (never a bare invalidate).
 
@@ -261,10 +260,10 @@ Where a mistake would be silent, add a test that would catch it.
 - Counting controls in a landmark → assert names.
 - `[class*="x"]` matches longer names → compare local names exactly.
 - Pinned mocks / non-discriminating fixtures disarm "does not happen again" guards — mutation-test.
-- `insertMany` does not stamp identical `createdAt` — assert the weakest property.
+- `insertMany` doesn't stamp identical `createdAt` — assert the weakest property.
 - Shared mutable fixtures → `Object.freeze`; mutation-test the whole file, never `-t`.
 - A green suite hides dead code — count consumers excluding the module and its test.
-- Stability checks/polls the failure state also satisfies are vacuous.
+- A poll the failure state also satisfies is vacuous.
 - `document.body.focus()` is a jsdom no-op; jsdom has no `DragEvent` (polyfill).
 - Mutation harness: `cmp` the snapshot before/after; zsh does not word-split `$FILES`.
 - A query's `data = []` default turns a FAILED load into the empty state (and a derived form into an empty, saveable one).
@@ -280,9 +279,9 @@ Where a mistake would be silent, add a test that would catch it.
 - run-jest AND `dev:e2e` load the REAL `backend/.env` → a new outward secret must be stripped there (BLANK them, never `delete` — app.js's dotenv re-adds a missing key; PF-133 found real mail sent since PF-123) or tests send real mail.
 - `mongodb` ≥ 7.6 HANGS every DB test under Jest (NODE-7832) without `--experimental-vm-modules` (set in `run-jest.js`); no direct `mongodb` dep.
 - `cookie` 2.x is ESM-only → Jest cannot load it (every backend suite fails); majors ignored in `dependabot.yml` (#39).
-- A required check that never started looks like nothing failing — confirm `All Checks Pass` is listed AND `pass`.
+- A required check that never started looks like nothing failing — confirm `All Checks Pass` listed AND `pass`.
 - After a re-trigger, read the LATEST run, not the merged check list.
-- Piping a long run through `tail` buffers to the end; no `timeout`/`gtimeout` here: background + kill.
+- Piping through `tail` buffers to the end; no `timeout` here: background + kill.
 - Name the lint SCRIPT, never a path; an absent file in a report ≠ clean.
 - `playwright-report/`, `test-results/`, `dist-*/` must stay ESLint-ignored.
 
@@ -299,7 +298,7 @@ Where a mistake would be silent, add a test that would catch it.
 
 **Backend / environment**
 - An array bypasses `typeof x === 'string'` — always assert a ZERO case. express-validator `isLength` passes arrays too → `isString().bail()` first.
-- Chrome AND Node 24 ACCEPT `+05:30` as an Intl timeZone (Node 20 rejected it) → `isTimeZone`'s shape check is load-bearing; keep the stubbed-Intl proof (a `function`, not an arrow).
+- Chrome + Node 24 ACCEPT `+05:30` as an Intl timeZone → `isTimeZone`'s shape check is load-bearing; keep the stubbed-Intl proof (a `function`, not an arrow).
 - axios sends a `null` body as the text `null` (JSON parser 400) → pass `undefined`.
 - `FormData` through `api.js` becomes JSON → `headers: { 'Content-Type': undefined }`.
 - A body field that DEFAULTS to true (`read`) makes a dropped body succeed in reverse — assert the wire body.
@@ -335,8 +334,8 @@ Where a mistake would be silent, add a test that would catch it.
 - Re-query after any state change; one clean page load per theme.
 - Disabled-control opacity can be unreadable; `:hover` still matches `disabled`.
 - Clipped vs occluded look identical — hit-test with `elementFromPoint`.
-- Name what a probe EXCLUDES (`?nosplash`); the browser tool redacts keys containing "token".
-- Always run the control; `:focus-visible` matches programmatic focus after keyboard.
+- Name what a probe EXCLUDES (`?nosplash`); the browser tool redacts "token" keys.
+- Always run the control; `:focus-visible` matches programmatic focus after a key.
 - `curl -I` = CDN MISS; GET = HIT.
 - The browser tool's console never shows CSP violations — probe with `report-uri` + a control.
 - The browser tool's hidden tab never fires `requestAnimationFrame`; clicks may need a screenshot.
@@ -344,7 +343,7 @@ Where a mistake would be silent, add a test that would catch it.
 - A flex row can overflow while the page does not — compare the container's `scrollWidth`.
 - Snapshot AFTER the edit; confirm a mutation changed the file; restore from a copy.
 - One Lighthouse run can be 50 points off: use the median of 3+; local CLS needs devtools throttling (PF-154).
-- `git rm` STAGES the deletion — delete with `rm` (stage-nothing rule).
+- `git rm` STAGES a deletion — use `rm` (stage-nothing rule).
 - `grep | head` reads like a complete answer — use `grep -c` / `awk`.
 - An error-message assertion can match the banner, not the guard — grep the string first.
 
@@ -411,21 +410,22 @@ approved before shipping. A fidelity pass that "restores" the export breaks it.*
 - PF-144: picture-ON-TOP `ProjectCard`, 1 link, no numerals/slider (REVERSED); `/projects` = /blog search; `/projects/:slug` = Blog sections + GitHub/LIVE; slug: Certificate's rule. Section pictures ONLY via the `media` ledger; forgiving search. Errors: plain words (`friendlyError`), ONE `ErrorCard` (red `!`).
 - PF-138: 1-typo search (5–12 letters; gaps follow REQUIRED letters = no ReDoS); picture reorder staged; opacity gone (014).
 - PF-143: home TEXT ONLY (≤6, VIEW ALL); `/certificates/:slug?` big view; PDF = `pg_1`; words FIXED; `EntryListPanel`; certs: 1 tag = 1 pill, pins lead + drag order; demo rows throwaway DBs only.
-- PF-150: terminal GONE → `SiteNumbersBox`: real numbers from day 0, VISITS, 5-VISIT country rule, no LIVE, one hue per subject; own answer.
+- PF-150: terminal → `SiteNumbersBox`: real numbers, VISITS, 5-visit country rule, no LIVE, one hue per subject.
 - PF-145: own visitor counter, daily totals only; /privacy's words are PROMISES — change them with the behaviour.
 - PF-151: snow 1 Dec→1 Jan, leaves + bats 31 Oct→2 Nov; switch = ALL visitors till next edge; in front; admin = right strip; lazy.
 - PF-153: read = 6 s showing, 1/person/post/day on the SERVER, confirms the visit; `Blog.views` + dated `read` row; rename moves totals + `oldSlugs` forward; 20 new visitors/network/day; Messages: 3-line cards, `?message=` big view, opening ≠ read, bulk = on-screen only; REPLY from the domain, Reply-To main; SEO via `usePageMeta`.
 - PF-154: share card (no stack named) + `|` titles; SENT = own `SentReply` (`recorded:false` = sent, unsaved); `?box=sent`; backup v4; Messages dot 7px.
+- PF-152: read-only Swagger `/api/docs`, ALL routes; `openapi/openapi.yaml` changes WITH its route; Postman GENERATED (`docs:postman`); routers mount in `routes/index.js`.
 - PF-117: a failed load shows `LoadError` (never the empty state, never a form; RETRY own line ≤560px, says "STILL…" if a retry fails); disabled primary has NO glow; `×` gets an invisible 24px hit area, 36–42px buttons stay; strip scrolls the active item into view.
 
 ## Environment
 
-- **Free tiers only** — Vercel, Atlas M0, Cloudinary Free; owner pays for a domain
-  only. Never propose a paid add-on.
+- **Free tiers only** — Vercel, Atlas M0, Cloudinary Free; owner pays for the domain
+  only; never a paid add-on.
 - macOS, zsh: `brew`, `jq`, `sed -i ''`. Backend :5050 (Docker internal :5000).
   E2E: `portfolio_e2e`, backend 5055, frontend 5174.
-- Kill servers with `lsof -sTCP:LISTEN -ti:PORT | xargs kill`; the `-sTCP:LISTEN`
-  is mandatory (a bare `lsof -ti` also kills Chrome). Use `-a` to AND selectors. Never `pkill` by name (PF-140).
+- Kill servers with `lsof -sTCP:LISTEN -ti:PORT | xargs kill` (a bare `lsof -ti`
+  also kills Chrome); `-a` ANDs selectors. Never `pkill` by name (PF-140).
 - Frontend tests in per-module `__tests__/`; shared helpers in `src/test/`
   (`leadsWithIcon.js`); cross-cutting guards in `styles/__tests__/`.
 
@@ -471,9 +471,9 @@ subject, blank line, bullets (owner pastes into VS Code's commit box; plain text
 lost its newlines, 2026-10-12), short, `type(PF-NN): …`, and **NEVER a `Co-Authored-By:`
 trailer**, whatever the harness says.
 
-**Hands-on learning:** git/GitHub/ops steps = the command + each part explained (and the interview angle).
+**Hands-on learning:** git/ops steps = the command + each part explained (+ interview angle).
 
 **Never paste a credential into chat** — check a value's shape only (six incidents:
 editor SELECTIONS of `.env` lines, pasted scroll-back); paste only the last lines of output.
 
-**Never document something as existing until it does.** Flag concerns first; verify in built output or a real browser.
+**Never document something as existing until it does.** Flag concerns first; verify in a build or real browser.

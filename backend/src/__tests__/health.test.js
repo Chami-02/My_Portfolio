@@ -24,7 +24,7 @@ describe('GET / (the bare API host)', () => {
   it('says what it is instead of a 404', async () => {
     const res = await request(app).get('/');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ status: 'ok', service: 'portfolio-api', health: '/api/health' });
+    expect(res.body).toEqual({ status: 'ok', service: 'portfolio-api', health: '/api/health', docs: '/api/docs' });
   });
 });
 

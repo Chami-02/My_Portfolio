@@ -1,0 +1,3458 @@
+openapi: 3.1.0
+# PF-152 — the ONE description of this API. The docs page (/api/docs) shows
+# it; scripts/build-postman.js turns it into the Postman collection; and
+# src/__tests__/openapi.test.js fails when it and the real routes disagree.
+# Change a route → change this file in the same commit → `npm run docs:postman`.
+#
+# Examples use made-up data only: example.com addresses, fake ids, no keys.
+info:
+  title: Parindra Gallage — Portfolio API
+  version: 1.0.1
+  summary: The REST API behind parindragallage.com and its admin panel.
+  description: |
+    The JSON API behind [parindragallage.com](https://parindragallage.com):
+    the public site reads from it, and the admin panel writes to it.
+
+    ## Answers
+    Every JSON answer has a `status`: `success`, or for a problem `fail`
+    (your request, 4xx) or `error` (ours, 5xx), with a plain-English
+    `message` you can show to a person. Data comes in `data`.
+
+    ## Signing in
+    Routes marked with a padlock need a **Bearer access token**:
+    `Authorization: Bearer <accessToken>`. You get one from
+    `POST /api/auth/login` (or Google / a passkey). It lasts 15 minutes.
+    The same answer sets a **refresh cookie** (`__Host-Http-pg_refresh` over
+    HTTPS, `pg_refresh` on local http) that `POST /api/auth/refresh` trades
+    for a new access token. The cookie can't be read by page scripts, and it
+    never appears in an answer's body.
+
+    Routes that act on that cookie (refresh, sign-out, passkey sign-in) also
+    need an `Origin` header naming the site; without it they answer 403.
+
+    ## Limits
+    Every route shares a limit of 100 requests per 15 minutes per address.
+    Sign-in, the contact form, password codes and backups have tighter limits
+    of their own. Past a limit the answer is `429`, with `RateLimit-*` headers
+    telling you when to try again. JSON bodies may be up to 10 KB (blog posts
+    and projects: more); uploads up to 4 MB.
+
+    ## Caching
+    Public reads may be cached by the CDN for up to an hour; a signed-in save
+    clears that copy at once. Everything else is `Cache-Control: no-store`.
+  contact:
+    name: Parindra Gallage
+    url: https://parindragallage.com/#contact
+  license:
+    name: MIT (code only)
+    url: https://github.com/Chami-02/My_Portfolio/blob/master/LICENSE
+servers:
+  - url: https://api.parindragallage.com
+    description: Production
+  - url: http://localhost:5050
+    description: Local development (`npm run dev` in backend/)
+
+tags:
+  - name: System
+    description: Health check, the bare host, and these docs.
+  - name: Auth
+    description: Signing in and out, passwords, devices and passkeys.
+  - name: About
+    description: The owner's profile, which drives the hero, About, Contact and footer.
+  - name: Résumé
+    description: The public CV download.
+  - name: Blog
+    description: Blog posts. Drafts are visible to the admin only.
+  - name: Projects
+    description: Portfolio projects and their pictures.
+  - name: Skills
+    description: Skills, each in one section.
+  - name: Skill sections
+    description: The owner-managed sections skills belong to.
+  - name: Vocabulary
+    description: The fixed word lists that pickers choose from (tags, tech, certificate tags, categories).
+  - name: Education
+    description: Education entries.
+  - name: Certificates
+    description: Certificates, with a picture or the first page of a PDF.
+  - name: Contact
+    description: The contact form, the admin inbox, replies and the SENT list.
+  - name: Visits
+    description: The site's own visitor counter (no cookies, daily totals only).
+  - name: Site numbers
+    description: The public totals box on the home page.
+  - name: Dashboard
+    description: Admin counts and the Analytics panel.
+  - name: Backup
+    description: Downloading and restoring a backup of the site's content.
+  - name: Sitemap
+    description: The page list for search engines.
+  - name: Cron
+    description: Scheduled jobs, called by Vercel Cron only.
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: The 15-minute access token from a sign-in or `POST /api/auth/refresh`.
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: __Host-Http-pg_refresh
+      description: |
+        The rotating refresh token, set by every sign-in. HttpOnly,
+        Secure, SameSite=Strict. Called `pg_refresh` on local http, where a
+        `__Host-` cookie can't exist.
+    cronSecret:
+      type: http
+      scheme: bearer
+      description: The `CRON_SECRET` that Vercel Cron sends. Not a user's token.
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      description: The record's id.
+      schema: { $ref: '#/components/schemas/ObjectId' }
+    Origin:
+      name: Origin
+      in: header
+      required: true
+      description: The site's own address. A request from anywhere else is refused with 403.
+      schema: { type: string, example: https://parindragallage.com }
+
+  responses:
+    NoContent:
+      description: Done. No body.
+    Ok:
+      description: Done.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Ok' }
+    BadRequest:
+      description: Something in the request needs fixing. The message says what.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { status: fail, message: 'Message must be at least 10 characters long' }
+    Unauthorized:
+      description: Not signed in, or the session has ended. Sign in again (or refresh).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { status: fail, message: Please sign in to continue. }
+    Forbidden:
+      description: The request didn't come from the site (missing or wrong `Origin`).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { status: fail, message: "That request didn't come from this site. Please reload the page and try again." }
+    NotFound:
+      description: There is no such record.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { status: fail, message: Blog post not found }
+    Conflict:
+      description: The change clashes with something that already exists.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { status: fail, message: A post with that title already exists }
+    TooLarge:
+      description: The body or file is over its size limit.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { status: fail, message: File is too large — the limit is 4 MB. }
+    WrongFileType:
+      description: The file isn't one of the accepted kinds (checked by its contents, not its name).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { status: fail, message: 'The file must be a PNG, JPEG or WebP picture.' }
+    TooManyRequests:
+      description: Over a rate limit. The `RateLimit-*` headers say when to try again.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { status: fail, message: "You're going a little fast. Please wait a few minutes and try again." }
+    Unavailable:
+      description: A service this needs (uploads, email, Google, passkeys) isn't set up right now.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { status: error, message: "Uploads aren't working right now. Please try again later." }
+
+  requestBodies:
+    Upload:
+      required: true
+      description: One file in a form field named `file`, at most 4 MB.
+      content:
+        multipart/form-data:
+          schema:
+            type: object
+            required: [file]
+            properties:
+              file: { type: string, format: binary }
+    Reorder:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [ids]
+            properties:
+              ids:
+                type: array
+                minItems: 1
+                description: Every id, in the new order.
+                items: { $ref: '#/components/schemas/ObjectId' }
+    Password:
+      required: true
+      description: The signed-in owner's current password, asked again before a sensitive step.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [password]
+            properties:
+              password: { type: string, format: password }
+
+  schemas:
+    ObjectId:
+      type: string
+      pattern: '^[a-f0-9]{24}$'
+      example: 65f1c2a9b4e8d7f3a1b2c3d4
+    DateTime:
+      type: string
+      format: date-time
+      example: '2026-11-07T09:30:00.000Z'
+    NullableDateTime:
+      type: [string, 'null']
+      format: date-time
+    Ok:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, const: success }
+    Error:
+      type: object
+      required: [status, message]
+      properties:
+        status:
+          type: string
+          enum: [fail, error]
+          description: '`fail` = fix the request (4xx); `error` = our side (5xx).'
+        message:
+          type: string
+          description: Plain words you can show to a person.
+
+    # ── Auth ───────────────────────────────────────────────────────────────────
+    Session:
+      type: object
+      description: Every sign-in and refresh answers with this. The refresh token is set as a cookie, never sent here.
+      required: [status, accessToken, accessExpiresAt, refreshExpiresAt, data]
+      properties:
+        status: { type: string, const: success }
+        accessToken: { type: string, description: 'Send as `Authorization: Bearer …`.', example: '<access token>' }
+        accessExpiresAt: { $ref: '#/components/schemas/DateTime' }
+        refreshExpiresAt: { $ref: '#/components/schemas/DateTime' }
+        returnTo: { type: string, description: Google sign-in only — the admin page to open next., example: /admin }
+        data:
+          type: object
+          required: [id, email, role]
+          properties:
+            id: { $ref: '#/components/schemas/ObjectId' }
+            email: { type: string, format: email, example: owner@example.com }
+            role: { type: string, example: admin }
+    Me:
+      type: object
+      required: [status, sessionExpiresAt, data]
+      properties:
+        status: { type: string, const: success }
+        sessionExpiresAt: { $ref: '#/components/schemas/DateTime' }
+        data:
+          type: object
+          required: [id, email, signedInAs, signedInWith, role, addresses, passwordChangedAt, passkey, passwordLeaked]
+          properties:
+            id: { $ref: '#/components/schemas/ObjectId' }
+            email: { type: string, format: email, description: The account's main address., example: owner@example.com }
+            signedInAs: { type: string, format: email, description: The address THIS session signed in with., example: owner@example.com }
+            signedInWith:
+              type: [string, 'null']
+              enum: [password, google, passkey, null]
+            role: { type: string, example: admin }
+            addresses:
+              type: array
+              items:
+                type: object
+                required: [address, primary, google]
+                properties:
+                  address: { type: string, format: email, example: owner@example.com }
+                  primary: { type: boolean }
+                  google: { type: boolean, description: Whether a Google account is linked to this address. }
+            passwordChangedAt: { $ref: '#/components/schemas/NullableDateTime' }
+            passkey: { type: boolean, description: Whether the account has at least one passkey. }
+            passwordLeaked: { type: boolean, description: Whether the password was found in a known data breach at sign-in. }
+    SessionRow:
+      type: object
+      required: [id, current, device, location, signInMethod, signedInAs, startedAt, lastActiveAt]
+      properties:
+        id: { type: string, description: The session's id (its family). }
+        current: { type: boolean, description: True for the device making this request. }
+        device: { type: [string, 'null'], example: Chrome on macOS }
+        location: { type: [string, 'null'], example: 'Colombo, LK' }
+        signInMethod: { type: [string, 'null'], example: password }
+        signedInAs: { type: [string, 'null'], example: owner@example.com }
+        startedAt: { $ref: '#/components/schemas/NullableDateTime' }
+        lastActiveAt: { $ref: '#/components/schemas/DateTime' }
+    SignInRow:
+      type: object
+      required: [id, kind, outcome, method, address, device, location, at]
+      properties:
+        id: { $ref: '#/components/schemas/ObjectId' }
+        kind: { type: string, example: sign-in }
+        outcome: { type: string, enum: [ok, failed] }
+        method: { type: [string, 'null'], example: password }
+        address: { type: [string, 'null'], example: owner@example.com }
+        device: { type: [string, 'null'], example: Safari on iPhone }
+        location: { type: [string, 'null'], example: 'Galle, LK' }
+        at: { $ref: '#/components/schemas/DateTime' }
+    Passkey:
+      type: object
+      required: [id, label, synced, addedAt]
+      properties:
+        id: { $ref: '#/components/schemas/ObjectId' }
+        label: { type: [string, 'null'], example: MacBook }
+        synced: { type: boolean, description: Whether the passkey syncs between devices (for example iCloud Keychain). }
+        addedAt: { $ref: '#/components/schemas/DateTime' }
+        lastUsedAt: { $ref: '#/components/schemas/NullableDateTime' }
+    WebAuthnOptions:
+      type: object
+      required: [status, options]
+      properties:
+        status: { type: string, const: success }
+        options:
+          type: object
+          description: WebAuthn options to pass to the browser's `navigator.credentials` call (W3C WebAuthn Level 3).
+    WebAuthnCredential:
+      type: object
+      description: The browser's signed answer (a `PublicKeyCredential` as JSON).
+      required: [id]
+      properties:
+        id: { type: string }
+      additionalProperties: true
+
+    # ── Content ────────────────────────────────────────────────────────────────
+    Section:
+      type: object
+      description: One part of a post or project page, with a heading, paragraphs and bullets.
+      properties:
+        heading: { type: string, maxLength: 200, example: Why I built it }
+        body:
+          type: array
+          description: One string per paragraph.
+          items: { type: string }
+        bullets:
+          type: array
+          items: { type: string }
+      additionalProperties: false
+    ProjectSection:
+      type: object
+      properties:
+        heading: { type: string, maxLength: 200 }
+        body: { type: array, items: { type: string } }
+        bullets: { type: array, items: { type: string } }
+        images:
+          type: array
+          maxItems: 4
+          items:
+            type: object
+            required: [url, publicId]
+            properties:
+              url: { type: string, format: uri }
+              publicId: { type: string }
+              caption: { type: string, maxLength: 120 }
+              width: { type: number }
+              height: { type: number }
+            additionalProperties: false
+      additionalProperties: false
+    BlogFields:
+      type: object
+      properties:
+        title: { type: string, maxLength: 150, example: Building a portfolio API }
+        excerpt: { type: string, maxLength: 300, description: Required to publish. }
+        sections:
+          type: array
+          description: At least one is required to publish.
+          items: { $ref: '#/components/schemas/Section' }
+        tags: { type: array, items: { type: string }, example: [Node.js, Testing] }
+        published: { type: boolean, description: A new post saved without this stays a draft. }
+        readingTimeOverride: { type: [integer, 'null'], minimum: 1, description: Leave null to use the computed reading time. }
+    BlogCore:
+      type: object
+      description: The fields every view of a post has.
+      required: [_id, title, slug, tags, published, readingTimeMinutes, views, createdAt, updatedAt]
+      properties:
+        _id: { $ref: '#/components/schemas/ObjectId' }
+        title: { type: string }
+        slug: { type: string }
+        excerpt: { type: string }
+        tags: { type: array, items: { type: string } }
+        published: { type: boolean }
+        readingTimeMinutes: { type: integer, description: Computed from the text unless overridden. }
+        readingTimeOverride: { type: [integer, 'null'] }
+        publishedAt: { $ref: '#/components/schemas/NullableDateTime' }
+        views: { type: integer, description: 'Reads counted by the server (once per person, post and day).' }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        updatedAt: { $ref: '#/components/schemas/DateTime' }
+        __v: { type: integer }
+    BlogSummary:
+      description: A post in a public list. Lists leave out the sections.
+      allOf:
+        - $ref: '#/components/schemas/BlogCore'
+      unevaluatedProperties: false
+    BlogPost:
+      description: A whole published post, with its sections.
+      allOf:
+        - $ref: '#/components/schemas/BlogCore'
+      type: object
+      required: [sections]
+      properties:
+        sections: { type: array, items: { $ref: '#/components/schemas/Section' } }
+      unevaluatedProperties: false
+    BlogPostAdmin:
+      description: A post as the admin sees it, drafts included, with its old addresses.
+      allOf:
+        - $ref: '#/components/schemas/BlogCore'
+      type: object
+      properties:
+        sections: { type: array, items: { $ref: '#/components/schemas/Section' } }
+        oldSlugs: { type: array, items: { type: string }, description: Earlier addresses that still lead here. }
+      unevaluatedProperties: false
+    Neighbour:
+      type: [object, 'null']
+      description: The next post or project in the list (it wraps around). Null when there is only one.
+      required: [slug, title]
+      properties:
+        slug: { type: string }
+        title: { type: string }
+      additionalProperties: false
+
+    ProjectFields:
+      type: object
+      properties:
+        title: { type: string, maxLength: 100, example: ClearDrive.lk }
+        description: { type: string, maxLength: 500, description: Required to publish. }
+        tech: { type: array, items: { type: string }, example: [React, FastAPI] }
+        githubUrl: { type: string, format: uri, description: Required to publish. }
+        liveUrl: { type: [string, 'null'], format: uri }
+        sections:
+          type: array
+          description: Pictures are named by `publicId` from `POST /api/projects/{id}/images`; their address and size are filled in by the server.
+          items: { $ref: '#/components/schemas/ProjectSection' }
+        categories: { type: array, items: { type: string }, description: Only the first counts. }
+        role: { type: string }
+        client: { type: string }
+        startedOn: { type: string, example: 2025-06 }
+        endedOn: { type: string }
+        ongoing: { type: boolean }
+        published: { type: boolean }
+        featured: { type: boolean }
+        order: { type: number }
+    ProjectCore:
+      type: object
+      description: The fields every view of a project has.
+      required: [_id, title, tech, categories, published, featured, order, backgroundImage, sections, createdAt, updatedAt]
+      properties:
+        _id: { $ref: '#/components/schemas/ObjectId' }
+        title: { type: string }
+        slug: { type: string }
+        description: { type: string }
+        tech: { type: array, items: { type: string } }
+        githubUrl: { type: string }
+        liveUrl: { type: [string, 'null'] }
+        sections: { type: array, items: { $ref: '#/components/schemas/ProjectSection' } }
+        categories: { type: array, items: { type: string } }
+        role: { type: string }
+        client: { type: string }
+        startedOn: { type: string }
+        endedOn: { type: string }
+        ongoing: { type: boolean }
+        published: { type: boolean }
+        featured: { type: boolean }
+        order: { type: number }
+        backgroundImage:
+          type: object
+          properties:
+            src: { type: string }
+            publicId: { type: string }
+          additionalProperties: false
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        updatedAt: { $ref: '#/components/schemas/DateTime' }
+        __v: { type: integer }
+    Project:
+      description: A project as the public site sees it.
+      allOf:
+        - $ref: '#/components/schemas/ProjectCore'
+      unevaluatedProperties: false
+    MediaEntry:
+      type: object
+      description: An uploaded project picture, waiting to be placed in a section.
+      required: [publicId, url, width, height, uploadedAt]
+      properties:
+        publicId: { type: string }
+        url: { type: string, format: uri }
+        width: { type: number }
+        height: { type: number }
+        uploadedAt: { $ref: '#/components/schemas/DateTime' }
+    ProjectAdmin:
+      description: A project as the admin sees it, drafts included, with uploaded pictures not yet placed.
+      allOf:
+        - $ref: '#/components/schemas/ProjectCore'
+      type: object
+      properties:
+        media: { type: array, items: { $ref: '#/components/schemas/MediaEntry' } }
+      unevaluatedProperties: false
+
+    StoredFile:
+      type: object
+      description: A file kept in the media store (Cloudinary).
+      properties:
+        url: { type: string }
+        publicId: { type: string }
+        fileName: { type: string }
+        format: { type: string }
+        ext: { type: string }
+        bytes: { type: number }
+        width: { type: number }
+        height: { type: number }
+        uploadedAt: { $ref: '#/components/schemas/NullableDateTime' }
+      additionalProperties: false
+    LabelledLink:
+      type: object
+      required: [label, url]
+      properties:
+        _id: { $ref: '#/components/schemas/ObjectId' }
+        id: { $ref: '#/components/schemas/ObjectId' }
+        label: { type: string, example: Portfolio repo }
+        url: { type: string, example: https://github.com/example/repo }
+      additionalProperties: false
+    Stat:
+      type: object
+      required: [label, value]
+      properties:
+        _id: { $ref: '#/components/schemas/ObjectId' }
+        id: { $ref: '#/components/schemas/ObjectId' }
+        label: { type: string, example: Projects Built }
+        value: { type: string, example: 5+ }
+      additionalProperties: false
+    AboutFields:
+      type: object
+      properties:
+        name: { type: string, maxLength: 100, minLength: 1 }
+        title: { type: string, maxLength: 100 }
+        location: { type: string, maxLength: 80 }
+        email: { type: string, format: email, description: The address shown on the site. }
+        bio: { type: array, items: { type: string }, description: One string per paragraph. }
+        availableForWork: { type: boolean, description: 'Drives the hero badge, the footer band and the About line.' }
+        availabilityNote: { type: string, maxLength: 160 }
+        timezone: { type: string, description: 'A place from the IANA list, like `Asia/Colombo`, or empty.', example: Asia/Colombo }
+        heroIntro: { type: string, maxLength: 300 }
+        footerBio: { type: string, maxLength: 300 }
+        seasonalEffect:
+          type: string
+          enum: [auto, snow, halloween, 'off']
+          description: '`auto` follows the calendar; a manual choice lasts until the next season edge.'
+        social:
+          type: object
+          description: A blank address shows nothing on the site.
+          properties:
+            github: { type: string }
+            linkedin: { type: string }
+            facebook: { type: string }
+            instagram: { type: string }
+            twitter: { type: string }
+          additionalProperties: false
+        socialExtra: { type: array, items: { $ref: '#/components/schemas/LabelledLink' } }
+        stats: { type: array, items: { $ref: '#/components/schemas/Stat' } }
+    About:
+      type: object
+      description: The owner's profile. There is only one.
+      required: [_id, id, name, bio, availableForWork, seasonalEffect, avatar, heroImage, resume, social, socialExtra, stats, hasResume, hasAvatar]
+      properties:
+        _id: { $ref: '#/components/schemas/ObjectId' }
+        id: { $ref: '#/components/schemas/ObjectId' }
+        name: { type: string }
+        title: { type: string }
+        location: { type: string }
+        email: { type: string }
+        bio: { type: array, items: { type: string } }
+        availableForWork: { type: boolean }
+        availabilityNote: { type: string }
+        timezone: { type: string }
+        heroIntro: { type: string }
+        footerBio: { type: string }
+        seasonalEffect: { type: string, enum: [auto, snow, halloween, 'off'] }
+        seasonalEffectSetAt: { $ref: '#/components/schemas/NullableDateTime' }
+        avatar: { $ref: '#/components/schemas/StoredFile' }
+        heroImage: { $ref: '#/components/schemas/StoredFile' }
+        resume: { $ref: '#/components/schemas/StoredFile' }
+        social:
+          type: object
+          properties:
+            github: { type: string }
+            linkedin: { type: string }
+            facebook: { type: string }
+            instagram: { type: string }
+            twitter: { type: string }
+          additionalProperties: false
+        socialExtra: { type: array, items: { $ref: '#/components/schemas/LabelledLink' } }
+        stats: { type: array, items: { $ref: '#/components/schemas/Stat' } }
+        hasResume: { type: boolean }
+        hasAvatar: { type: boolean }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        updatedAt: { $ref: '#/components/schemas/DateTime' }
+        __v: { type: integer }
+      additionalProperties: false
+    FileReplaced:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, const: success }
+        data:
+          type: object
+          description: The stored file under its own name (`resume`, `avatar`, `heroImage`, `project` or `entry`), plus what happened to the old one.
+          properties:
+            replaced: { type: boolean, description: Whether there was an old file. }
+            oldDeleted: { type: boolean, description: Whether the old file was deleted from the media store. }
+          additionalProperties: true
+    FileRemoved:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, const: success }
+        data:
+          type: object
+          required: [removed]
+          properties:
+            removed: { type: boolean, const: true }
+            deleted: { type: boolean, description: Whether the file was deleted from the media store too. }
+          additionalProperties: true
+
+    Skill:
+      type: object
+      required: [_id, name, category, level, order]
+      properties:
+        _id: { $ref: '#/components/schemas/ObjectId' }
+        name: { type: string, example: React }
+        category: { type: string, description: The `key` of its section., example: frontend }
+        level: { type: string, enum: [beginner, intermediate, advanced] }
+        order: { type: number }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        updatedAt: { $ref: '#/components/schemas/DateTime' }
+        __v: { type: integer }
+      additionalProperties: false
+    SkillFields:
+      type: object
+      properties:
+        name: { type: string, example: React }
+        category: { type: string, description: The `key` of a section that exists., example: frontend }
+        level: { type: string, enum: [beginner, intermediate, advanced] }
+        order: { type: number }
+    SkillCategory:
+      type: object
+      required: [_id, key, label, order]
+      properties:
+        _id: { $ref: '#/components/schemas/ObjectId' }
+        key: { type: string, description: Made from the first name; never changes., example: frontend }
+        label: { type: string, example: Frontend }
+        order: { type: number }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        updatedAt: { $ref: '#/components/schemas/DateTime' }
+        __v: { type: integer }
+      additionalProperties: false
+    VocabularyItem:
+      type: object
+      required: [_id, type, value]
+      properties:
+        _id: { $ref: '#/components/schemas/ObjectId' }
+        type: { type: string, enum: [tag, tech, cert, category] }
+        value: { type: string, example: TypeScript }
+        order: { type: number }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        updatedAt: { $ref: '#/components/schemas/DateTime' }
+        __v: { type: integer }
+      additionalProperties: false
+
+    Picture:
+      type: object
+      properties:
+        url: { type: string }
+        publicId: { type: string }
+        format: { type: string }
+        width: { type: number }
+        height: { type: number }
+        bytes: { type: number }
+        uploadedAt: { $ref: '#/components/schemas/NullableDateTime' }
+      additionalProperties: false
+    EducationFields:
+      type: object
+      properties:
+        school: { type: string, example: University of Example }
+        degree: { type: string, example: BSc (Hons) }
+        fieldOfStudy: { type: string, example: Computer Science }
+        start: { type: string, example: 2023-09 }
+        end: { type: string, example: 2027-06 }
+        grade: { type: string }
+        activities: { type: string }
+        description: { type: string }
+        website: { type: string }
+        published: { type: boolean }
+        order: { type: number }
+    Education:
+      type: object
+      required: [_id, school, published, order, logo]
+      properties:
+        _id: { $ref: '#/components/schemas/ObjectId' }
+        school: { type: string }
+        degree: { type: string }
+        fieldOfStudy: { type: string }
+        start: { type: string }
+        end: { type: string }
+        grade: { type: string }
+        activities: { type: string }
+        description: { type: string }
+        website: { type: string }
+        logo: { $ref: '#/components/schemas/Picture' }
+        published: { type: boolean }
+        order: { type: number }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        updatedAt: { $ref: '#/components/schemas/DateTime' }
+        __v: { type: integer }
+      additionalProperties: false
+    CertificateFields:
+      type: object
+      properties:
+        title: { type: string, example: AWS Cloud Practitioner }
+        issuer: { type: string, example: Example Academy }
+        issued: { type: string, example: 2026-03 }
+        expires: { type: string }
+        credentialId: { type: string }
+        verifyUrl: { type: string }
+        description: { type: string }
+        tags: { type: array, items: { type: string }, description: One tag per certificate. }
+        published: { type: boolean }
+        pinned: { type: boolean, description: Pinned certificates come first. }
+        order: { type: number }
+    Certificate:
+      type: object
+      required: [_id, title, tags, published, pinned, order, image]
+      properties:
+        _id: { $ref: '#/components/schemas/ObjectId' }
+        title: { type: string }
+        slug: { type: string }
+        issuer: { type: string }
+        issued: { type: string }
+        expires: { type: string }
+        credentialId: { type: string }
+        verifyUrl: { type: string }
+        description: { type: string }
+        tags: { type: array, items: { type: string } }
+        image: { $ref: '#/components/schemas/Picture' }
+        published: { type: boolean }
+        pinned: { type: boolean }
+        order: { type: number }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        updatedAt: { $ref: '#/components/schemas/DateTime' }
+        __v: { type: integer }
+      additionalProperties: false
+
+    # ── Messages ───────────────────────────────────────────────────────────────
+    Message:
+      type: object
+      required: [_id, name, email, message, read, starred, createdAt]
+      properties:
+        _id: { $ref: '#/components/schemas/ObjectId' }
+        name: { type: string, example: Sam Visitor }
+        email: { type: string, format: email, example: sam@example.com }
+        message: { type: string }
+        read: { type: boolean }
+        starred: { type: boolean }
+        notifiedAt: { $ref: '#/components/schemas/NullableDateTime', description: When the owner's email notification went out; missing if it failed. }
+        location: { type: string, description: 'Rough place from the request (city, country).' }
+        replies:
+          type: array
+          description: Replies sent from the admin panel, oldest first. Missing when there are none.
+          items:
+            type: object
+            properties:
+              _id: { $ref: '#/components/schemas/ObjectId' }
+              message: { type: string }
+              sentAt: { $ref: '#/components/schemas/DateTime' }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        updatedAt: { $ref: '#/components/schemas/DateTime' }
+        __v: { type: integer }
+    SentReply:
+      type: object
+      required: [_id, toName, toEmail, subject, message, sentAt]
+      properties:
+        _id: { $ref: '#/components/schemas/ObjectId' }
+        contact: { $ref: '#/components/schemas/ObjectId', description: The message it answered (it may since have been deleted). }
+        toName: { type: string }
+        toEmail: { type: string, format: email, example: sam@example.com }
+        subject: { type: string }
+        message: { type: string }
+        original:
+          type: object
+          properties:
+            message: { type: string }
+            receivedAt: { $ref: '#/components/schemas/DateTime' }
+        sentAt: { $ref: '#/components/schemas/DateTime' }
+    Count:
+      type: object
+      required: [status, data]
+      properties:
+        status: { type: string, const: success }
+        data:
+          type: object
+          required: [count]
+          properties:
+            count: { type: integer, description: How many records changed. }
+
+    # ── Numbers ────────────────────────────────────────────────────────────────
+    SiteNumbers:
+      type: object
+      required: [visits, countriesReached, topCountries, topProjects, topPosts, blogReads, updatedAt]
+      properties:
+        visits: { type: integer, description: Visitors counted since the counter started. }
+        countriesReached: { type: integer }
+        topCountries:
+          type: array
+          description: Country codes with at least 5 visits, most first.
+          items: { type: string, example: LK }
+        topProjects:
+          type: array
+          items: { $ref: '#/components/schemas/TitledLink' }
+        topPosts:
+          type: array
+          items: { $ref: '#/components/schemas/TitledLink' }
+        blogReads: { type: integer }
+        updatedAt: { $ref: '#/components/schemas/DateTime' }
+      additionalProperties: false
+    TitledLink:
+      type: object
+      required: [slug, title]
+      properties:
+        slug: { type: string }
+        title: { type: string }
+      additionalProperties: false
+
+    # ── Backup ─────────────────────────────────────────────────────────────────
+    BackupFile:
+      type: object
+      description: A whole backup. Keep it safe — it contains every message.
+      required: [format, version, createdAt, counts]
+      properties:
+        format: { type: string }
+        version: { type: integer }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        schema:
+          type: object
+          properties:
+            migrations: { type: array, items: { type: string } }
+        counts: { type: object, additionalProperties: { type: integer } }
+        about: { type: [object, 'null'] }
+        projects: { type: array, items: { type: object } }
+        skills: { type: array, items: { type: object } }
+        skillCategories: { type: array, items: { type: object } }
+        blog: { type: array, items: { type: object } }
+        vocabulary: { type: array, items: { type: object } }
+        messages: { type: array, items: { type: object } }
+        sentReplies: { type: array, items: { type: object } }
+        education: { type: array, items: { type: object } }
+        certificates: { type: array, items: { type: object } }
+    BackupRefused:
+      type: object
+      required: [status, message, problems]
+      properties:
+        status: { type: string, const: fail }
+        message: { type: string, example: This backup cannot be restored. Nothing was changed. }
+        problems:
+          type: array
+          description: Each thing wrong with the file, in plain words.
+          items: { type: string }
+
+paths:
+  # ── System ──────────────────────────────────────────────────────────────────
+  /api/health:
+    get:
+      tags: [System]
+      operationId: getHealth
+      security: []   # public: no sign-in
+      summary: Health check
+      description: Always 200 while the server runs, even if the database is down. Read `database`; null means no database connection.
+      responses:
+        '200':
+          description: The server is up.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, env, timestamp, database]
+                properties:
+                  status: { type: string, const: ok }
+                  env: { type: [string, 'null'], example: production }
+                  timestamp: { $ref: '#/components/schemas/DateTime' }
+                  database: { type: [string, 'null'], description: "The connected database's name, or null during an outage.", example: portfolio_prod }
+  /:
+    get:
+      tags: [System]
+      operationId: getRoot
+      security: []   # public: no sign-in
+      summary: What this host is
+      responses:
+        '200':
+          description: A short note pointing at the health check and these docs.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, service, health, docs]
+                properties:
+                  status: { type: string, const: ok }
+                  service: { type: string, const: portfolio-api }
+                  health: { type: string, const: /api/health }
+                  docs: { type: string, const: /api/docs }
+  /api/docs:
+    get:
+      tags: [System]
+      operationId: getDocsPage
+      security: []   # public: no sign-in
+      summary: This documentation page
+      responses:
+        '200':
+          description: The Swagger UI page.
+          content:
+            text/html:
+              schema: { type: string }
+  /api/docs/openapi.yaml:
+    get:
+      tags: [System]
+      operationId: getOpenApiSpec
+      security: []   # public: no sign-in
+      summary: This API description (OpenAPI 3.1)
+      description: Import it into Postman, Insomnia or a code generator.
+      responses:
+        '200':
+          description: The OpenAPI file.
+          content:
+            application/yaml:
+              schema: { type: string }
+  /api/docs/assets/{file}:
+    get:
+      tags: [System]
+      operationId: getDocsAsset
+      security: []   # public: no sign-in
+      summary: A file the docs page loads
+      parameters:
+        - name: file
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [swagger-ui.css, swagger-ui-bundle.js, swagger-init.js]
+      responses:
+        '200':
+          description: The file.
+          content:
+            text/css:
+              schema: { type: string }
+            text/javascript:
+              schema: { type: string }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ── Auth ────────────────────────────────────────────────────────────────────
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      security: []   # public: no sign-in
+      summary: Sign in with email and password
+      description: |
+        Either of the owner's sign-in addresses works. A wrong address and a
+        wrong password get the same answer, in the same time, so the answer
+        never tells which addresses exist. Limited to 10 tries per 15 minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email, example: owner@example.com }
+                password: { type: string, format: password, example: '<your password>' }
+      responses:
+        '200':
+          description: Signed in. Sets the refresh cookie.
+          headers:
+            Set-Cookie:
+              description: The refresh cookie.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401':
+          description: Wrong address or password.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { status: fail, message: Invalid email or password }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/auth/refresh:
+    post:
+      tags: [Auth]
+      operationId: refreshSession
+      summary: Get a new access token
+      description: Trades the refresh cookie for a new access token and a new cookie (the old one stops working). Reusing an old cookie ends the whole session.
+      security:
+        - refreshCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      responses:
+        '200':
+          description: A fresh session.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: Sign out
+      description: Ends the session behind the cookie and removes the cookie. Answers 200 even when there was no session.
+      security:
+        - refreshCookie: []
+        - {}
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /api/auth/google/start:
+    get:
+      tags: [Auth]
+      operationId: googleStart
+      security: []   # public: no sign-in
+      summary: Start Google sign-in
+      description: A browser page visit, not a JSON call. Redirects to Google (OAuth 2.0 authorisation code with PKCE).
+      parameters:
+        - name: returnTo
+          in: query
+          description: The admin page to open afterwards. Anything outside `/admin` is ignored.
+          schema: { type: string, example: /admin/blog }
+      responses:
+        '302':
+          description: To Google, or back to the sign-in page with `#google_error=…`.
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/auth/google/callback:
+    get:
+      tags: [Auth]
+      operationId: googleCallback
+      security: []   # public: no sign-in
+      summary: Google sends the browser back here
+      description: Checks Google's answer and redirects to the sign-in page with a one-time `#handoff=…` that is valid for 60 seconds.
+      parameters:
+        - { name: state, in: query, schema: { type: string } }
+        - { name: code, in: query, schema: { type: string } }
+        - { name: error, in: query, schema: { type: string } }
+      responses:
+        '302':
+          description: To `/admin/login#handoff=…`, or `#google_error=cancelled|expired|failed|not_allowed|unavailable`.
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/auth/google/exchange:
+    post:
+      tags: [Auth]
+      operationId: googleExchange
+      security: []   # public: no sign-in
+      summary: Finish Google sign-in
+      description: Trades the one-time handoff for a session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, description: The `handoff` value from the redirect. }
+      responses:
+        '200':
+          description: Signed in. Sets the refresh cookie.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/auth/passkey/login/options:
+    post:
+      tags: [Auth]
+      operationId: passkeyLoginOptions
+      security: []   # public: no sign-in
+      summary: Start passkey sign-in
+      description: Returns a challenge for the browser to sign. Valid for 10 minutes, once.
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      responses:
+        '200':
+          description: The WebAuthn options. Also sets a short-lived cookie that ties the challenge to this browser.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebAuthnOptions' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/auth/passkey/login/verify:
+    post:
+      tags: [Auth]
+      operationId: passkeyLoginVerify
+      security: []   # public: no sign-in
+      summary: Finish passkey sign-in
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WebAuthnCredential' }
+      responses:
+        '200':
+          description: Signed in. Sets the refresh cookie.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/auth/password/forgot:
+    post:
+      tags: [Auth]
+      operationId: forgotPassword
+      security: []   # public: no sign-in
+      summary: Email a reset code
+      description: |
+        Gives the same answer, in the same time, for any address, so it never
+        tells whether an address belongs here. If it does, a 6-digit code
+        that lasts 10 minutes is emailed to it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, maxLength: 254, example: owner@example.com }
+      responses:
+        '200':
+          description: The same answer for every address.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, message]
+                properties:
+                  status: { type: string, const: success }
+                  message: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/auth/password/reset:
+    post:
+      tags: [Auth]
+      operationId: resetPassword
+      security: []   # public: no sign-in
+      summary: Set a new password with the emailed code
+      description: |
+        The new password needs at least 15 characters and must not be easy to
+        guess, a recent password, or found in a known data breach. Five wrong
+        codes use the code up. A reset signs nobody in, and it ends every
+        session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code, password]
+              properties:
+                email: { type: string, example: owner@example.com }
+                code: { type: string, pattern: '^\d{6}$', example: '123456' }
+                password: { type: string, format: password, minLength: 15 }
+      responses:
+        '200':
+          description: Password changed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, message]
+                properties:
+                  status: { type: string, const: success }
+                  message: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      operationId: getMe
+      summary: Who is signed in
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The signed-in account.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Me' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/auth/password/change/code:
+    post:
+      tags: [Auth]
+      operationId: requestPasswordChangeCode
+      summary: Change password, step 1 — check it and email a code
+      description: Every check on the new password runs before the code is sent. The code goes to the address this session signed in with.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword, password]
+              properties:
+                currentPassword: { type: string, format: password }
+                password: { type: string, format: password, minLength: 15 }
+      responses:
+        '200':
+          description: The code is on its way.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, sentTo, message]
+                properties:
+                  status: { type: string, const: success }
+                  sentTo: { type: string, format: email, example: owner@example.com }
+                  message: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/auth/password/change:
+    post:
+      tags: [Auth]
+      operationId: changePassword
+      summary: Change password, step 2 — the code
+      description: Signs every OTHER device out; this one stays signed in.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, pattern: '^\d{6}$', example: '123456' }
+      responses:
+        '200':
+          description: Password changed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, message]
+                properties:
+                  status: { type: string, const: success }
+                  message: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/auth/sessions:
+    get:
+      tags: [Auth]
+      operationId: listSessions
+      summary: Signed-in devices
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: One row per signed-in device.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { type: array, items: { $ref: '#/components/schemas/SessionRow' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/auth/sign-ins:
+    get:
+      tags: [Auth]
+      operationId: listSignIns
+      summary: Sign-in history
+      description: The latest 50 sign-in attempts, including failed ones with unknown addresses.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { type: array, maxItems: 50, items: { $ref: '#/components/schemas/SignInRow' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/auth/sessions/revoke:
+    post:
+      tags: [Auth]
+      operationId: revokeSession
+      summary: Sign one device out
+      description: Needs the current password. To sign out THIS device, use `POST /api/auth/logout`.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password, id]
+              properties:
+                password: { type: string, format: password }
+                id: { type: string, description: The session's `id` from the device list. }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/auth/sessions/revoke-others:
+    post:
+      tags: [Auth]
+      operationId: revokeOtherSessions
+      summary: Sign every other device out
+      security:
+        - bearerAuth: []
+      requestBody: { $ref: '#/components/requestBodies/Password' }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/auth/passkeys:
+    get:
+      tags: [Auth]
+      operationId: listPasskeys
+      summary: The account's passkeys
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Newest first. The public keys never leave the server.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { type: array, items: { $ref: '#/components/schemas/Passkey' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/auth/passkey/register/options:
+    post:
+      tags: [Auth]
+      operationId: passkeyRegisterOptions
+      summary: Add a passkey, step 1
+      description: Needs the current password. At most 10 passkeys.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, format: password }
+                label: { type: string, description: A name to recognise it by., example: MacBook }
+      responses:
+        '200':
+          description: The WebAuthn options for the browser.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WebAuthnOptions' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/auth/passkey/register/verify:
+    post:
+      tags: [Auth]
+      operationId: passkeyRegisterVerify
+      summary: Add a passkey, step 2
+      description: Saves the passkey and emails an alert.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [credential]
+              properties:
+                credential: { $ref: '#/components/schemas/WebAuthnCredential' }
+      responses:
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { $ref: '#/components/schemas/Passkey' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/auth/passkeys/remove:
+    post:
+      tags: [Auth]
+      operationId: removePasskey
+      summary: Remove a passkey
+      description: Needs the current password, and emails an alert.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password, id]
+              properties:
+                password: { type: string, format: password }
+                id: { $ref: '#/components/schemas/ObjectId' }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  # ── About ───────────────────────────────────────────────────────────────────
+  /api/about:
+    get:
+      tags: [About]
+      operationId: getAbout
+      security: []   # public: no sign-in
+      summary: The owner's profile
+      responses:
+        '200':
+          description: The profile (created with defaults if none exists yet).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { $ref: '#/components/schemas/About' }
+    put:
+      tags: [About]
+      operationId: updateAbout
+      summary: Save the profile
+      description: Send only the fields that change. Pictures and the résumé are changed through their own routes; those fields are ignored here.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AboutFields' }
+            example: { availableForWork: true, availabilityNote: Open to junior developer roles, timezone: Asia/Colombo }
+      responses:
+        '200':
+          description: The saved profile.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { $ref: '#/components/schemas/About' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/about/resume:
+    put:
+      tags: [About]
+      operationId: uploadResume
+      summary: Upload or replace the résumé (PDF)
+      security:
+        - bearerAuth: []
+      requestBody: { $ref: '#/components/requestBodies/Upload' }
+      responses:
+        '200':
+          description: Stored. `data.resume` is the new file; the old one is deleted.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FileReplaced' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/WrongFileType' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      tags: [About]
+      operationId: removeResume
+      summary: Remove the résumé
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Removed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FileRemoved' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/about/avatar:
+    put:
+      tags: [About]
+      operationId: uploadAvatar
+      summary: Upload or replace the About portrait
+      description: PNG, JPEG or WebP.
+      security:
+        - bearerAuth: []
+      requestBody: { $ref: '#/components/requestBodies/Upload' }
+      responses:
+        '200':
+          description: Stored. `data.avatar` is the new picture.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FileReplaced' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/WrongFileType' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      tags: [About]
+      operationId: removeAvatar
+      summary: Remove the About portrait
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Removed. The site goes back to its bundled picture.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FileRemoved' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/about/hero-image:
+    put:
+      tags: [About]
+      operationId: uploadHeroImage
+      summary: Upload or replace the hero picture
+      description: PNG, JPEG or WebP.
+      security:
+        - bearerAuth: []
+      requestBody: { $ref: '#/components/requestBodies/Upload' }
+      responses:
+        '200':
+          description: Stored. `data.heroImage` is the new picture.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FileReplaced' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/WrongFileType' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      tags: [About]
+      operationId: removeHeroImage
+      summary: Remove the hero picture
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Removed. The site goes back to its bundled picture.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FileRemoved' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ── Résumé ──────────────────────────────────────────────────────────────────
+  /api/resume:
+    get:
+      tags: [Résumé]
+      operationId: downloadResume
+      security: []   # public: no sign-in
+      summary: Download the CV
+      description: |
+        The PDF itself, with its file name. If there is no CV or storage
+        fails, a browser (asking for HTML) is redirected to a friendly page
+        on the site; anything else gets a JSON error.
+      responses:
+        '200':
+          description: The PDF.
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '303':
+          description: Browsers only — to the site's "CV unavailable" page.
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502':
+          description: The file store didn't answer.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  # ── Blog ────────────────────────────────────────────────────────────────────
+  /api/blog:
+    get:
+      tags: [Blog]
+      operationId: listPosts
+      security: []   # public: no sign-in
+      summary: Published posts
+      description: Newest first. Search covers the whole post; several tags must ALL match.
+      parameters:
+        - name: q
+          in: query
+          description: Words to search for. Allows one typo in longer words.
+          schema: { type: string, example: testing }
+        - name: tag
+          in: query
+          description: Repeat for several tags (`?tag=A&tag=B`).
+          schema:
+            type: array
+            items: { type: string }
+          style: form
+          explode: true
+      responses:
+        '200':
+          description: The posts, without their sections.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { type: array, items: { $ref: '#/components/schemas/BlogSummary' } }
+    post:
+      tags: [Blog]
+      operationId: createPost
+      summary: Create a post
+      description: Only `title` is needed for a draft. Publishing needs an excerpt and at least one section.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/BlogFields'
+              required: [title]
+            example:
+              title: Building a portfolio API
+              excerpt: What I learned documenting 100 routes.
+              tags: [Node.js]
+              sections:
+                - heading: Why document it
+                  body: [An API nobody can read is an API nobody can use.]
+              published: false
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { $ref: '#/components/schemas/BlogPostAdmin' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/blog/admin/all:
+    get:
+      tags: [Blog]
+      operationId: listPostsAdmin
+      summary: Every post, drafts included
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - name: tag
+          in: query
+          schema: { type: array, items: { type: string } }
+          style: form
+          explode: true
+      responses:
+        '200':
+          description: Newest first, with sections.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { type: array, items: { $ref: '#/components/schemas/BlogPostAdmin' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/blog/{id}:
+    get:
+      tags: [Blog]
+      operationId: getPost
+      security: []   # public: no sign-in
+      summary: One published post, by its slug
+      description: |
+        **Despite the path name, GET takes the post's slug** (its web
+        address name); a post's old slug still finds it. The writes below take
+        its id. OpenAPI allows only one name per path position.
+        Also returns its neighbours for the reading view's arrows.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The post's slug.
+          schema: { type: string, example: building-a-portfolio-api }
+      responses:
+        '200':
+          description: The post.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data:
+                    type: object
+                    required: [post, prev, next, index, total]
+                    properties:
+                      post: { $ref: '#/components/schemas/BlogPost' }
+                      prev: { $ref: '#/components/schemas/Neighbour' }
+                      next: { $ref: '#/components/schemas/Neighbour' }
+                      index: { type: integer, description: 'Its place in the list, from 0.' }
+                      total: { type: integer }
+                    additionalProperties: false
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Blog]
+      operationId: updatePost
+      summary: Save a post
+      description: Renaming a post keeps its old address working.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BlogFields' }
+      responses:
+        '200':
+          description: The saved post.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { $ref: '#/components/schemas/BlogPostAdmin' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Blog]
+      operationId: deletePost
+      summary: Delete a post
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/blog/{id}/publish:
+    patch:
+      tags: [Blog]
+      operationId: togglePublish
+      summary: Publish or unpublish a post
+      description: Flips it. Publishing checks the post is complete and stamps `publishedAt` the first time.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: The post in its new state.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, message, data]
+                properties:
+                  status: { type: string, const: success }
+                  message: { type: string, example: Post "Building a portfolio API" is now published }
+                  data: { $ref: '#/components/schemas/BlogPostAdmin' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ── Projects ────────────────────────────────────────────────────────────────
+  /api/projects:
+    get:
+      tags: [Projects]
+      operationId: listProjects
+      security: []   # public: no sign-in
+      summary: Published projects
+      description: In the owner's order. Search covers the whole project.
+      parameters:
+        - { name: q, in: query, description: Words to search for., schema: { type: string } }
+        - name: tech
+          in: query
+          description: Repeat for several; ALL must match.
+          schema: { type: array, items: { type: string } }
+          style: form
+          explode: true
+        - { name: category, in: query, description: One category., schema: { type: string } }
+      responses:
+        '200':
+          description: The projects.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { type: array, items: { $ref: '#/components/schemas/Project' } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    post:
+      tags: [Projects]
+      operationId: createProject
+      summary: Create a project
+      description: Only `title` is needed for a draft. The slug is made from the title.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/ProjectFields'
+              required: [title]
+            example: { title: ClearDrive.lk, published: false }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { $ref: '#/components/schemas/ProjectAdmin' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/projects/admin/all:
+    get:
+      tags: [Projects]
+      operationId: listProjectsAdmin
+      summary: Every project, drafts included
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: In the owner's order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { type: array, items: { $ref: '#/components/schemas/ProjectAdmin' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/projects/{id}:
+    get:
+      tags: [Projects]
+      operationId: getProject
+      security: []   # public: no sign-in
+      summary: One published project, by its slug
+      description: '**Despite the path name, GET takes the project''s slug**; the writes take its id. Also returns its neighbours.'
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The project's slug.
+          schema: { type: string, example: cleardrive-lk }
+      responses:
+        '200':
+          description: The project.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data:
+                    type: object
+                    required: [project, prev, next, index, total]
+                    properties:
+                      project: { $ref: '#/components/schemas/Project' }
+                      prev: { $ref: '#/components/schemas/Neighbour' }
+                      next: { $ref: '#/components/schemas/Neighbour' }
+                      index: { type: integer }
+                      total: { type: integer }
+                    additionalProperties: false
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Projects]
+      operationId: updateProject
+      summary: Save a project
+      description: Pictures no longer used by any section are deleted from storage.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProjectFields' }
+      responses:
+        '200':
+          description: The saved project.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { $ref: '#/components/schemas/ProjectAdmin' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Projects]
+      operationId: deleteProject
+      summary: Delete a project and its pictures
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/projects/{id}/background:
+    put:
+      tags: [Projects]
+      operationId: uploadProjectBackground
+      summary: Upload or replace a project's card picture
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody: { $ref: '#/components/requestBodies/Upload' }
+      responses:
+        '200':
+          description: Stored. `data.project` is the updated project.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FileReplaced' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/WrongFileType' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      tags: [Projects]
+      operationId: removeProjectBackground
+      summary: Remove a project's card picture
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Removed. `data.project` is the updated project.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FileRemoved' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/projects/{id}/images:
+    post:
+      tags: [Projects]
+      operationId: uploadProjectSectionImage
+      summary: Upload a picture for a project's sections
+      description: The picture waits in the project's media list until a section names it by `publicId` and the project is saved.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody: { $ref: '#/components/requestBodies/Upload' }
+      responses:
+        '201':
+          description: Uploaded.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { $ref: '#/components/schemas/MediaEntry' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/WrongFileType' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+
+  # ── Skills ──────────────────────────────────────────────────────────────────
+  /api/skills:
+    get:
+      tags: [Skills]
+      operationId: listSkills
+      security: []   # public: no sign-in
+      summary: Every skill
+      responses:
+        '200':
+          description: In the owner's order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { type: array, items: { $ref: '#/components/schemas/Skill' } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    post:
+      tags: [Skills]
+      operationId: createSkill
+      summary: Add a skill
+      description: It goes to the end of the list unless `order` is given.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/SkillFields'
+              required: [name, category]
+            example: { name: React, category: frontend, level: advanced }
+      responses:
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { $ref: '#/components/schemas/Skill' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/skills/reorder:
+    put:
+      tags: [Skills]
+      operationId: reorderSkills
+      summary: Reorder skills within one section
+      security:
+        - bearerAuth: []
+      requestBody: { $ref: '#/components/requestBodies/Reorder' }
+      responses:
+        '200':
+          description: Every skill, in the new order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { type: array, items: { $ref: '#/components/schemas/Skill' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/skills/{id}:
+    put:
+      tags: [Skills]
+      operationId: updateSkill
+      summary: Change a skill
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SkillFields' }
+      responses:
+        '200':
+          description: The saved skill.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { $ref: '#/components/schemas/Skill' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Skills]
+      operationId: deleteSkill
+      summary: Delete a skill
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ── Skill sections ──────────────────────────────────────────────────────────
+  /api/skill-categories:
+    get:
+      tags: [Skill sections]
+      operationId: listSkillCategories
+      security: []   # public: no sign-in
+      summary: Every skill section
+      description: Creates the default sections the first time, if there are none.
+      responses:
+        '200':
+          description: In the owner's order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { type: array, items: { $ref: '#/components/schemas/SkillCategory' } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    post:
+      tags: [Skill sections]
+      operationId: createSkillCategory
+      summary: Add a section
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [label]
+              properties:
+                label: { type: string, maxLength: 40, example: Cloud }
+      responses:
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { $ref: '#/components/schemas/SkillCategory' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/skill-categories/reorder:
+    put:
+      tags: [Skill sections]
+      operationId: reorderSkillCategories
+      summary: Reorder the sections
+      description: Every section's id must be in the list.
+      security:
+        - bearerAuth: []
+      requestBody: { $ref: '#/components/requestBodies/Reorder' }
+      responses:
+        '200':
+          description: All sections in their new order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { type: array, items: { $ref: '#/components/schemas/SkillCategory' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/skill-categories/{id}:
+    put:
+      tags: [Skill sections]
+      operationId: renameSkillCategory
+      summary: Rename a section
+      description: Its `key` stays the same, so its skills stay in it.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [label]
+              properties:
+                label: { type: string, maxLength: 40 }
+      responses:
+        '200':
+          description: The renamed section.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { $ref: '#/components/schemas/SkillCategory' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Skill sections]
+      operationId: deleteSkillCategory
+      summary: Delete a section
+      description: |
+        If it still has skills, say what happens to them: `moveTo` another
+        section, or `deleteSkills: true`. Without either the answer is 409.
+        The last section can't be deleted.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                moveTo: { $ref: '#/components/schemas/ObjectId' }
+                deleteSkills: { type: boolean }
+      responses:
+        '200':
+          description: Deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data:
+                    type: object
+                    required: [moved, deleted]
+                    properties:
+                      moved: { type: integer }
+                      deleted: { type: integer }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ── Vocabulary ──────────────────────────────────────────────────────────────
+  /api/vocabulary/{type}:
+    parameters:
+      - name: type
+        in: path
+        required: true
+        description: Which list — blog tags, project tech, certificate tags or project categories.
+        schema: { type: string, enum: [tag, tech, cert, category] }
+    get:
+      tags: [Vocabulary]
+      operationId: listVocabulary
+      security: []   # public: no sign-in
+      summary: The words in one list
+      parameters:
+        - name: inUse
+          in: query
+          description: '`true` = only words used by something published (the public filter chips).'
+          schema: { type: string, enum: ['true'] }
+      responses:
+        '200':
+          description: The words.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { type: array, items: { $ref: '#/components/schemas/VocabularyItem' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+    post:
+      tags: [Vocabulary]
+      operationId: createVocabulary
+      summary: Add a word
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [value]
+              properties:
+                value: { type: string, example: TypeScript }
+      responses:
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { $ref: '#/components/schemas/VocabularyItem' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/vocabulary/{type}/{id}:
+    delete:
+      tags: [Vocabulary]
+      operationId: deleteVocabulary
+      summary: Delete a word, and remove it everywhere it's used
+      description: A certificate's only tag can't be deleted (409) — give it another tag first.
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: type, in: path, required: true, schema: { type: string, enum: [tag, tech, cert, category] } }
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data:
+                    type: object
+                    required: [deleted, strippedFrom, label, transactional]
+                    properties:
+                      deleted: { type: string, description: The word. }
+                      strippedFrom: { type: integer, description: How many records it was removed from. }
+                      label: { type: string, example: blog posts }
+                      transactional: { type: boolean }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/vocabulary/{type}/{id}/impact:
+    get:
+      tags: [Vocabulary]
+      operationId: getVocabularyImpact
+      summary: What deleting a word would change
+      security:
+        - bearerAuth: []
+      parameters:
+        - { name: type, in: path, required: true, schema: { type: string, enum: [tag, tech, cert, category] } }
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: The count, for the confirm box.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data:
+                    type: object
+                    required: [value, type, affected, label]
+                    properties:
+                      value: { type: string }
+                      type: { type: string }
+                      affected: { type: integer }
+                      label: { type: string }
+                      blocked: { type: array, items: { type: string }, description: Certificates only — titles that would be left with no tag. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ── Education ───────────────────────────────────────────────────────────────
+  /api/education:
+    get:
+      tags: [Education]
+      operationId: listEducation
+      security: []   # public: no sign-in
+      summary: Published education entries
+      responses:
+        '200':
+          description: In the owner's order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { type: array, items: { $ref: '#/components/schemas/Education' } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    post:
+      tags: [Education]
+      operationId: createEducation
+      summary: Add an entry
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/EducationFields'
+              required: [school]
+            example: { school: University of Example, degree: BSc (Hons), fieldOfStudy: Computer Science, published: false }
+      responses:
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { $ref: '#/components/schemas/Education' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/education/admin/all:
+    get:
+      tags: [Education]
+      operationId: listEducationAdmin
+      summary: Every entry, drafts included
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: In the owner's order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { type: array, items: { $ref: '#/components/schemas/Education' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/education/reorder:
+    put:
+      tags: [Education]
+      operationId: reorderEducation
+      summary: Reorder the entries
+      description: Every entry's id must be in the list.
+      security:
+        - bearerAuth: []
+      requestBody: { $ref: '#/components/requestBodies/Reorder' }
+      responses:
+        '200':
+          description: Every entry, in the new order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { type: array, items: { $ref: '#/components/schemas/Education' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/education/{id}:
+    put:
+      tags: [Education]
+      operationId: updateEducation
+      summary: Change an entry
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EducationFields' }
+      responses:
+        '200':
+          description: The saved entry.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { $ref: '#/components/schemas/Education' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Education]
+      operationId: deleteEducation
+      summary: Delete an entry and its picture
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/education/{id}/logo:
+    put:
+      tags: [Education]
+      operationId: uploadEducationPicture
+      summary: Upload or replace the logo
+      description: PNG, JPEG or WebP.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody: { $ref: '#/components/requestBodies/Upload' }
+      responses:
+        '200':
+          description: Stored. `data.entry` is the updated entry.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FileReplaced' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/WrongFileType' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      tags: [Education]
+      operationId: removeEducationPicture
+      summary: Remove the logo
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Removed. `data.entry` is the updated entry.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FileRemoved' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ── Certificates ────────────────────────────────────────────────────────────
+  /api/certificates:
+    get:
+      tags: [Certificates]
+      operationId: listCertificates
+      security: []   # public: no sign-in
+      summary: Published certificates
+      responses:
+        '200':
+          description: In the owner's order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { type: array, items: { $ref: '#/components/schemas/Certificate' } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    post:
+      tags: [Certificates]
+      operationId: createCertificate
+      summary: Add an entry
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/CertificateFields'
+              required: [title]
+            example: { title: AWS Cloud Practitioner, issuer: Example Academy, tags: [Cloud], published: false }
+      responses:
+        '201':
+          description: Added.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { $ref: '#/components/schemas/Certificate' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /api/certificates/admin/all:
+    get:
+      tags: [Certificates]
+      operationId: listCertificatesAdmin
+      summary: Every entry, drafts included
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: In the owner's order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { type: array, items: { $ref: '#/components/schemas/Certificate' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/certificates/reorder:
+    put:
+      tags: [Certificates]
+      operationId: reorderCertificates
+      summary: Reorder the entries
+      description: Every entry's id must be in the list.
+      security:
+        - bearerAuth: []
+      requestBody: { $ref: '#/components/requestBodies/Reorder' }
+      responses:
+        '200':
+          description: Every entry, in the new order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { type: array, items: { $ref: '#/components/schemas/Certificate' } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/certificates/{id}:
+    put:
+      tags: [Certificates]
+      operationId: updateCertificate
+      summary: Change an entry
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CertificateFields' }
+      responses:
+        '200':
+          description: The saved entry.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { $ref: '#/components/schemas/Certificate' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Certificates]
+      operationId: deleteCertificate
+      summary: Delete an entry and its picture
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/certificates/{id}/image:
+    put:
+      tags: [Certificates]
+      operationId: uploadCertificatePicture
+      summary: Upload or replace the image
+      description: PNG, JPEG, WebP, or a PDF (its first page is shown).
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody: { $ref: '#/components/requestBodies/Upload' }
+      responses:
+        '200':
+          description: Stored. `data.entry` is the updated entry.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FileReplaced' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '415': { $ref: '#/components/responses/WrongFileType' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+    delete:
+      tags: [Certificates]
+      operationId: removeCertificatePicture
+      summary: Remove the image
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Removed. `data.entry` is the updated entry.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/FileRemoved' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ── Contact ─────────────────────────────────────────────────────────────────
+  /api/contact:
+    post:
+      tags: [Contact]
+      operationId: submitContact
+      security: []   # public: no sign-in
+      summary: Send a message from the contact form
+      description: |
+        Stored first, then emailed to the owner in the background. A failed
+        email never fails the message. Limited to 5 stored messages per hour.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, message]
+              properties:
+                name: { type: string, maxLength: 100, example: Sam Visitor }
+                email: { type: string, format: email, example: sam@example.com }
+                message: { type: string, minLength: 10, maxLength: 1000, example: Hi! I'd like to talk about a junior role. }
+      responses:
+        '201':
+          description: Received.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, message]
+                properties:
+                  status: { type: string, const: success }
+                  message: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+    get:
+      tags: [Contact]
+      operationId: listMessages
+      summary: The inbox
+      description: Unread first, then newest first. Each message carries its sent replies.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Every message.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { type: array, items: { $ref: '#/components/schemas/Message' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/contact/sent:
+    get:
+      tags: [Contact]
+      operationId: listSentReplies
+      summary: The SENT list
+      description: Every reply sent from the admin panel, newest first. Kept even after its message is deleted.
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The replies.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { type: array, items: { $ref: '#/components/schemas/SentReply' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/contact/sent/bulk:
+    post:
+      tags: [Contact]
+      operationId: deleteSentReplies
+      summary: Delete several sent replies
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/ObjectId' } }
+      responses:
+        '200':
+          description: How many were deleted.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Count' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/contact/sent/{id}:
+    delete:
+      tags: [Contact]
+      operationId: deleteSentReply
+      summary: Delete one sent reply
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/contact/bulk:
+    post:
+      tags: [Contact]
+      operationId: bulkMessages
+      summary: Delete or mark read several messages
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, ids]
+              properties:
+                action: { type: string, enum: [delete, read] }
+                ids: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/ObjectId' } }
+      responses:
+        '200':
+          description: How many changed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Count' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/contact/{id}/reply:
+    post:
+      tags: [Contact]
+      operationId: replyToMessage
+      summary: Reply to a message by email
+      description: |
+        Sent from the site's own address with Reply-To the owner's, then
+        recorded in SENT and the message marked read. `recorded: false` means
+        the email went but couldn't be saved.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [message]
+              properties:
+                message: { type: string, maxLength: 3000 }
+      responses:
+        '200':
+          description: Sent.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data, recorded]
+                properties:
+                  status: { type: string, const: success }
+                  data: { $ref: '#/components/schemas/Message' }
+                  recorded: { type: boolean }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /api/contact/{id}/read:
+    patch:
+      tags: [Contact]
+      operationId: markMessageRead
+      summary: Mark a message read or unread
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                read: { type: boolean, default: true, description: Send `false` to mark it unread. }
+      responses:
+        '200':
+          description: The message.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { $ref: '#/components/schemas/Message' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/contact/{id}/star:
+    patch:
+      tags: [Contact]
+      operationId: starMessage
+      summary: Star or unstar a message
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [starred]
+              properties:
+                starred: { type: boolean }
+      responses:
+        '200':
+          description: The message.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { $ref: '#/components/schemas/Message' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /api/contact/{id}:
+    delete:
+      tags: [Contact]
+      operationId: deleteMessage
+      summary: Delete a message
+      description: Its sent replies stay in SENT.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ── Visits ──────────────────────────────────────────────────────────────────
+  /api/visits:
+    post:
+      tags: [Visits]
+      operationId: recordVisit
+      security: []   # public: no sign-in
+      summary: Count a page view, click, section or blog read
+      description: |
+        Sent by the site's own pages. No cookies: a visitor is recognised for
+        one day by a scrambled code made from their network and browser, and
+        only daily totals are kept. Answers 204 whether or not it counted
+        (bots, other sites and admin pages are ignored).
+      parameters:
+        - $ref: '#/components/parameters/Origin'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type]
+              properties:
+                type: { type: string, enum: [view, click, section, read] }
+                path: { type: string, maxLength: 2048, description: For `view` — the page's path., example: /blog }
+                referrer: { type: string, maxLength: 2048 }
+                link: { type: string, enum: [email, cv, github, live], description: For `click`. }
+                sections:
+                  type: array
+                  description: For `section` — home sections seen, each once.
+                  minItems: 1
+                  maxItems: 6
+                  items: { type: string, enum: [hero, about, skills, projects, blog, contact] }
+                slug: { type: string, pattern: '^[a-z0-9-]{1,200}$', description: 'For `read` — the post, after 6 seconds showing.' }
+            example: { type: view, path: /projects }
+      responses:
+        '204': { $ref: '#/components/responses/NoContent' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  # ── Site numbers ────────────────────────────────────────────────────────────
+  /api/site-numbers:
+    get:
+      tags: [Site numbers]
+      operationId: getSiteNumbers
+      security: []   # public: no sign-in
+      summary: The home page's public totals
+      responses:
+        '200':
+          description: The totals.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { $ref: '#/components/schemas/SiteNumbers' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  # ── Dashboard ───────────────────────────────────────────────────────────────
+  /api/dashboard/stats:
+    get:
+      tags: [Dashboard]
+      operationId: getDashboardStats
+      summary: The admin panel's counts
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Nine counts in one call.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data:
+                    type: object
+                    required: [projects, skills, posts, published, drafts, messages, unread, education, certificates]
+                    properties:
+                      projects: { type: integer }
+                      skills: { type: integer }
+                      posts: { type: integer }
+                      published: { type: integer }
+                      drafts: { type: integer }
+                      messages: { type: integer }
+                      unread: { type: integer }
+                      education: { type: integer }
+                      certificates: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/dashboard/audience:
+    get:
+      tags: [Dashboard]
+      operationId: getAnalytics
+      summary: The Analytics panel for a date range
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: range
+          in: query
+          required: true
+          description: Days, or `year`.
+          schema: { type: string, enum: ['7', '30', '90', year] }
+      responses:
+        '200':
+          description: Totals, the previous period to compare with, breakdowns (country, city, referrer, device, browser, hour, section), most-viewed pages, messages and sign-ins.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data:
+                    type: object
+                    required: [range, from, to, countingSince, comparable, totals, previous, breakdowns, pages, mostViewed, messagesByCountry, daily, signIns]
+                    properties:
+                      range: { type: string }
+                      from: { type: string, format: date }
+                      to: { type: string, format: date }
+                      countingSince: { type: [string, 'null'], format: date }
+                      comparable: { type: boolean, description: Whether the previous period was fully counted. }
+                      totals: { type: object }
+                      previous: { type: object }
+                      breakdowns: { type: object }
+                      pages: { type: array, items: { type: object } }
+                      mostViewed: { type: object }
+                      messagesByCountry: { type: array, items: { type: object } }
+                      daily: { type: array, items: { type: object } }
+                      signIns: { type: object }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/dashboard/audience/growth:
+    get:
+      tags: [Dashboard]
+      operationId: getGrowth
+      summary: Visitors and views per day, since counting began
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: One row per day.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data:
+                    type: object
+                    required: [countingSince, days]
+                    properties:
+                      countingSince: { type: [string, 'null'], format: date }
+                      days:
+                        type: array
+                        items:
+                          type: object
+                          required: [day, visitors, views]
+                          properties:
+                            day: { type: string, format: date }
+                            visitors: { type: integer }
+                            views: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/dashboard/audience/live:
+    get:
+      tags: [Dashboard]
+      operationId: getLive
+      summary: Right now and today
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Live numbers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data:
+                    type: object
+                    required: [onSiteNow, visitorsToday, viewsToday, viewsThisHour]
+                    properties:
+                      onSiteNow: { type: integer }
+                      visitorsToday: { type: integer }
+                      viewsToday: { type: integer }
+                      viewsThisHour: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/dashboard/audience/export:
+    get:
+      tags: [Dashboard]
+      operationId: exportAnalyticsCsv
+      summary: Download every daily total as CSV
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: '`site-numbers.csv` with columns day, dim, key, count.'
+          content:
+            text/csv:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ── Backup ──────────────────────────────────────────────────────────────────
+  /api/backup:
+    post:
+      tags: [Backup]
+      operationId: downloadBackup
+      summary: Download a backup
+      description: Needs the current password. POST, so the password travels in the body, never the address.
+      security:
+        - bearerAuth: []
+      requestBody: { $ref: '#/components/requestBodies/Password' }
+      responses:
+        '200':
+          description: The backup, plus any records that failed their own checks.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data, problems]
+                properties:
+                  status: { type: string, const: success }
+                  data: { $ref: '#/components/schemas/BackupFile' }
+                  problems: { type: array, items: { type: string } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/backup/restore/check:
+    post:
+      tags: [Backup]
+      operationId: checkRestore
+      summary: Check a backup file without restoring it
+      security:
+        - bearerAuth: []
+      requestBody: { $ref: '#/components/requestBodies/Upload' }
+      responses:
+        '200':
+          description: What the file holds.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data:
+                    type: object
+                    properties:
+                      createdAt: { type: [string, 'null'] }
+                      version: { type: integer }
+                      counts: { type: object, additionalProperties: { type: integer } }
+                      hasAbout: { type: boolean }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422':
+          description: The file can't be restored. Nothing was changed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupRefused' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/backup/restore:
+    post:
+      tags: [Backup]
+      operationId: restoreBackup
+      summary: Restore a backup
+      description: |
+        All or nothing, in one transaction. A safety copy of the current
+        content is kept first (the last 3). Messages are MERGED, never
+        replaced. Needs the current password, and emails an alert.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, password]
+              properties:
+                file: { type: string, format: binary }
+                password: { type: string, format: password }
+      responses:
+        '200':
+          description: Restored.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data:
+                    type: object
+                    properties:
+                      backupCreatedAt: { type: [string, 'null'] }
+                      counts: { type: object, additionalProperties: { type: integer } }
+                      messagesAdded: { type: integer }
+                      sentAdded: { type: integer }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422':
+          description: The file can't be restored. Nothing was changed.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BackupRefused' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /api/backup/safety:
+    get:
+      tags: [Backup]
+      operationId: listSafetyCopies
+      summary: The safety copies made before each restore
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, createdAt]
+                      properties:
+                        id: { $ref: '#/components/schemas/ObjectId' }
+                        createdAt: { $ref: '#/components/schemas/DateTime' }
+                        counts: { type: object, additionalProperties: { type: integer } }
+                        reason: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /api/backup/safety/{id}:
+    post:
+      tags: [Backup]
+      operationId: downloadSafetyCopy
+      summary: Download a safety copy
+      description: Needs the current password.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody: { $ref: '#/components/requestBodies/Password' }
+      responses:
+        '200':
+          description: The safety copy, as a backup file.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, data]
+                properties:
+                  status: { type: string, const: success }
+                  data: { $ref: '#/components/schemas/BackupFile' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  # ── Sitemap ─────────────────────────────────────────────────────────────────
+  /api/sitemap.xml:
+    get:
+      tags: [Sitemap]
+      operationId: getSitemap
+      security: []   # public: no sign-in
+      summary: The page list for search engines
+      description: Every public page, including each published post, project and certificate (sitemaps.org format).
+      responses:
+        '200':
+          description: The sitemap.
+          content:
+            application/xml:
+              schema: { type: string }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  # ── Cron ────────────────────────────────────────────────────────────────────
+  /api/cron/digest:
+    get:
+      tags: [Cron]
+      operationId: sendDigest
+      summary: Email the daily digest of failed sign-ins
+      description: Called by Vercel Cron at 02:30 UTC. `sent` says whether an email went, and `reason` why not.
+      security:
+        - cronSecret: []
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, sent]
+                properties:
+                  status: { type: string, const: success }
+                  sent: { type: boolean }
+                  count: { type: integer, description: How many failures the email listed. }
+                  reason: { type: string, enum: [mail-off, no-account, quiet, send-failed] }
+        '401': { $ref: '#/components/responses/Unauthorized' }

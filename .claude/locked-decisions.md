@@ -6409,3 +6409,13 @@ Owner, after seeing 39 of 69 visitors from US data-centre towns on the first liv
 - **/certificates holds its grid while loading** (owner 2026-11-07: "do it in proper way" → industry standard): three `aria-hidden` placeholder cards built from the real card's classes (`.card` + `.frame` + `.cardBody`, body `min-height: 100px`), as /projects and /blog. Layout shift 0.928 → 0.073, measured locally with real throttling. The remaining 0.07 is the count + tag row appearing in the header (same as /projects); left.
 - **The splash is NOT changed.** The first Lighthouse run's 45 on the phone home page was a one-off; repeat runs scored 92 and 97 (TBT 30–50 ms). Rule from this: judge Lighthouse by several runs and the median, never one.
 - **`ProjectCard` `titleAs`** (default `h3`; `/projects` passes `h2`): headings follow the page's order (Lighthouse heading-order, WCAG 1.3.1). No visual change: styling is by class.
+
+## PF-152 — API documentation (owner, 2026-12-18)
+
+- **Swagger UI, read-only** at `/api/docs` (owner chose it over Redoc: the best-known page; `swagger-ui-dist`). "Try it out" OFF (`supportedSubmitMethods: []`) — sending requests is Postman's job. Self-hosted files (helmet CSP `script-src 'self'`), never a CDN; only the 3 files the page needs are served.
+- **ALL routes documented, admin ones with a padlock** (owner chose it over public-only): the repo is public, so the route list is no secret; security never relies on hiding addresses.
+- **Postman collection GENERATED** from the spec (owner) by our own `scripts/build-postman.js`, committed, and a test fails when it is stale. Postman's converter (`openapi-to-postmanv2`) was rejected: 4 high audit advisories would fail CI. The old hand-made folder is gone.
+- **Design-first, hand-written `openapi.yaml`** is the single source of truth: express-validator can't generate a spec. Every change to a route changes the spec in the same commit.
+- **One path name per position:** Blog/Projects `GET /{id}` takes the slug, writes take the id — OpenAPI forbids `/{slug}` and `/{id}` at the same place; the op's description says so. Never "fix" it into two paths.
+- **Public ops declare `security: []`** explicitly; `bearerAuth` exactly where `protect` runs (guarded both ways).
+- Spec examples: `example.com` addresses and fake ids only (guarded).

@@ -4,6 +4,12 @@ values:
     value: 'http://localhost:5050'
     type: default
     enabled: true
+  # PF-152 — sent as the Origin header where the API checks it (refresh,
+  # sign-out, passkey sign-in). The local frontend's address.
+  - key: origin
+    value: 'http://localhost:5173'
+    type: default
+    enabled: true
   # Local-only defaults, matching what `npm run seed` writes when
   # SEED_ADMIN_PASSWORD is unset. For any deployed environment create a
   # separate Postman environment and mark adminPassword as `secret`.
