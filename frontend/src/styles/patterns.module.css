@@ -20,26 +20,11 @@
   position: relative;
 }
 
-/* Hero has its own vertical rhythm */
-.section-hero {
-  padding: clamp(120px, 16vh, 180px) clamp(16px, 4vw, 40px) 70px;
-  min-height: 100vh;
-  min-height: 100dvh;   /* avoids the mobile address-bar jump */
-  position: relative;
-}
-
 /* Raised surface — cards, panels */
 .surface {
   background: rgba(var(--srf), .5);
   border: 1px solid rgba(var(--ln), .1);
   border-radius: 18px;
-}
-
-/* Recessed surface — inset rows inside a card */
-.surface-inset {
-  background: rgba(var(--gnd), .32);
-  border: 1px solid rgba(var(--ln), .14);
-  border-radius: 14px;
 }
 
 /* Pill button, ghost variant.
