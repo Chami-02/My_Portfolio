@@ -4429,3 +4429,23 @@ analyser sees one expression; check the data flow before writing a guard.
 which pins glob ^13 / minimatch ^10. `overrides` forces glob ^14.0.6 + minimatch
 ^11.0.8; full suite 1,817 green with identical coverage. **Remove the two entries
 once Jest's own ranges include the fixed versions** (`npm ls glob minimatch`).
+
+## PF-152
+
+### `@redocly/openapi-core` 2.x is ESM-only — Jest can't load it (2026-12-18)
+Same shape as `cookie` 2.x: `"type": "module"` with an `import`-only export, so `require()` fails. Pinned `^1` (CommonJS, OpenAPI 3.1 lint + bundle). Dependabot will offer 2.x; it needs the same hold as `cookie` or a dynamic `import()`.
+
+### Postman's own converter fails the audit gate (2026-12-18)
+`openapi-to-postmanv2` pulls `postman-collection` → `@faker-js/faker`, js-yaml, yaml, semver, uuid: **4 high + 3 moderate**. `npm audit --audit-level=high` (CI's audit job) would go red. Replaced by `scripts/build-postman.js` (no dependency).
+
+### `swagger-ui-dist` is NOT dependency-free — it brings Scarf install analytics (2026-12-18)
+`@scarf/scarf` runs a postinstall that reports installs. npm 11 blocks install scripts unless approved, but a CI/Vercel install might not. `"scarfSettings": { "enabled": false }` in backend/package.json is read from the ROOT package (`report.js`). Don't remove it.
+
+### OpenAPI forbids two names at one path position (2026-12-18)
+Express happily has `GET /:slug` and `PUT /:id`; OpenAPI says templated paths of the same shape MUST NOT differ only by name. The guard compares shapes with names dropped (`/{}`), so naming can't fool it — but never split such a path in the spec.
+
+### A comma in a YAML flow-mapping description becomes a new KEY (2026-12-18)
+`{ type: integer, description: Its place in the list, from 0. }` parses `from 0.` as a key; Redocly reports "Property `from 0.` is not expected" (struct error). Quote any description with a comma inside `{ … }`.
+
+### The frontend gate times out when the machine is busy (2026-12-18)
+`npm run check` while the backend server + browser probe ran: 7 admin tests hit the 5 s timeout. Alone: 3,204/3,204. Rerun alone before calling a timeout a regression.

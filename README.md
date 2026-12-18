@@ -298,6 +298,7 @@ Run commands from `backend/`.
 | `npm run test:coverage` | Run Jest with coverage |
 | `npm run test:atlas` | Run the Atlas-backed test mode |
 | `npm run admin:password` | Set an administrator password interactively |
+| `npm run docs:postman` | Rebuild the Postman collection from `openapi/openapi.yaml` (a test fails if you forget) |
 
 ## Testing and quality checks
 
@@ -359,7 +360,11 @@ GET /api/health
 
 ## API areas
 
-The Express API is grouped into route modules under [`backend/src/routes/`](./backend/src/routes/):
+**API documentation:** [api.parindragallage.com/api/docs](https://api.parindragallage.com/api/docs) is a read-only Swagger UI page covering every route: what it takes, what it returns, its errors, and whether it needs sign-in. It reads [`backend/openapi/openapi.yaml`](./backend/openapi/openapi.yaml) (OpenAPI 3.1), the one source of truth. A Jest guard fails whenever that file and the real routes disagree, in either direction.
+
+**Postman:** import [`postman/Portfolio-API.postman_collection.json`](./postman/Portfolio-API.postman_collection.json) (all routes, one folder per area) and, for local work, `postman/environments/Local.environment.yaml`. Run **Auth → Sign in with email and password** once; every padlocked request then uses the saved `accessToken`. For production, set `baseUrl` to `https://api.parindragallage.com` and `origin` to `https://parindragallage.com`. The collection is generated, so don't edit it by hand: change the spec and run `npm run docs:postman`.
+
+The Express API is grouped into route modules under [`backend/src/routes/`](./backend/src/routes/) and mounted from [`backend/src/routes/index.js`](./backend/src/routes/index.js):
 
 ```text
 /api/projects
@@ -388,6 +393,7 @@ Authentication, validation, rate limiting, caching, upload handling, database co
 ```text
 .
 ├── backend/
+│   ├── openapi/             # openapi.yaml (the API description) + the docs page's settings
 │   ├── src/
 │   │   ├── config/          # Database, CORS, and Cloudinary configuration
 │   │   ├── controllers/     # Request handlers
@@ -423,7 +429,7 @@ Authentication, validation, rate limiting, caching, upload handling, database co
 │   ├── RUNBOOK.md           # Production operations and incident response
 │   ├── design/              # Design references and prototypes
 │   └── readme/              # Screenshots used in this README
-├── postman/                 # Postman collection for the API
+├── postman/                 # Generated Postman collection + local environment
 ├── .github/
 │   ├── workflows/           # CI, deployment, health checks, CodeQL, Dependabot auto-merge
 │   └── dependabot.yml       # Weekly dependency updates
