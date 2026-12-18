@@ -60,7 +60,6 @@ concluding a documented trap does not apply; reporting a new bug or regression
 - **Grep for the exact value** (`grep -n "keyframes glowdot" docs/design/*.dc.html`).
   `flt`, `drift`, `sheen`, `riseIn` differ per screen (`flt-portfolio`, `flt-blog`,
   `flt-admin`…) in `frontend/src/styles/keyframes/`.
-- **`docs/screenshots/` is the Phase 1 UI — never a visual target.**
 - `.dc.html` DSL: `<x-dc>`, `<sc-if>`, `{{ handler }}`, a `text/x-dc` script
   block; styling is inline `style`. `support.js` (the runtime) must never be added.
   `Admin.dc.html`'s demo credentials stay there; never copy them into code.
@@ -119,7 +118,7 @@ concluding a documented trap does not apply; reporting a new bug or regression
 
 **▶ NOW: Sprint 16, the FINAL sprint** (plan `new mds/Sprint 16/PF-140-156-sprint-16-plan.md`; every doc I create goes there).
 - ⚠️ **Light theme: upgrades POST-LAUNCH** — BUGS only; exception: paper `#F5F2EC` (11-02).
-- **LIVE:** `parindragallage.com`, `api.` (Cloudflare, GREY DNS). PF-146→155 done; PF-152 built.
+- **LIVE:** `parindragallage.com`, `api.` (Cloudflare, GREY DNS). PF-146→155 done.
 
 **Key paths** (full inventory in `sprint-log.md` — grep the filename):
 - `frontend/src/styles/`: `global.css` (Tailwind only), `tokens.css`,
@@ -415,7 +414,7 @@ approved before shipping. A fidelity pass that "restores" the export breaks it.*
 - PF-151: snow 1 Dec→1 Jan, leaves + bats 31 Oct→2 Nov; switch = ALL visitors till next edge; in front; admin = right strip; lazy.
 - PF-153: read = 6 s showing, 1/person/post/day on the SERVER, confirms the visit; `Blog.views` + dated `read` row; rename moves totals + `oldSlugs` forward; 20 new visitors/network/day; Messages: 3-line cards, `?message=` big view, opening ≠ read, bulk = on-screen only; REPLY from the domain, Reply-To main; SEO via `usePageMeta`.
 - PF-154: share card (no stack named) + `|` titles; SENT = own `SentReply` (`recorded:false` = sent, unsaved); `?box=sent`; backup v4; Messages dot 7px.
-- PF-152: read-only Swagger `/api/docs`, ALL routes; `openapi/openapi.yaml` changes WITH its route; Postman GENERATED (`docs:postman`); routers mount in `routes/index.js`.
+- PF-152: read-only Swagger `/api/docs`, ALL routes; `openapi/openapi.yaml` changes WITH its route; Postman GENERATED (`docs:postman`); each router mounted BY NAME in app.js (a loop hides the limiter from CodeQL), pinned equal to `MOUNTS`.
 - PF-117: a failed load shows `LoadError` (never the empty state, never a form; RETRY own line ≤560px, says "STILL…" if a retry fails); disabled primary has NO glow; `×` gets an invisible 24px hit area, 36–42px buttons stay; strip scrolls the active item into view.
 
 ## Environment

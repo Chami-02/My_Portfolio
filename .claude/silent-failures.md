@@ -4449,3 +4449,7 @@ Express happily has `GET /:slug` and `PUT /:id`; OpenAPI says templated paths of
 
 ### The frontend gate times out when the machine is busy (2026-12-18)
 `npm run check` while the backend server + browser probe ran: 7 admin tests hit the 5 s timeout. Alone: 3,204/3,204. Rerun alone before calling a timeout a regression.
+
+### A route-mounting LOOP hides the rate limiter from CodeQL (2026-12-18)
+PF-152 replaced 17 `app.use('/api/x', require(...))` lines with `for (const [path, router] of MOUNTS) app.use(path, router)`. Behaviour identical; every route still limited. But CodeQL's `js/missing-rate-limiting` lost the data flow from the routers back to `app.use(globalLimiter)` and raised **120 high alerts** on the first master scan after the merge. **Mount each router by name**; keep the list for tests and pin the two equal (`openapi.test.js`). Lesson: after a refactor of wiring, read the Security tab, not just the green checks.
+
