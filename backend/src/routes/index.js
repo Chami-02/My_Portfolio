@@ -1,12 +1,14 @@
-// PF-152 — every API router and the address it answers at, in ONE list.
-//
-// app.js mounts them in this order, after the database middleware. The API
-// docs guard (__tests__/openapi.test.js) reads the same list, so it compares
+// PF-152 — every API router and the address it answers at, in ONE list: the
+// list the API docs guard (__tests__/openapi.test.js) reads, so it compares
 // the routes the server REALLY has with the ones openapi/openapi.yaml
-// describes. A router mounted anywhere else would escape that check, and the
-// guard counts the app's mounted routers to catch exactly that.
+// describes.
 //
-// Order matters only where two prefixes could overlap; none do today.
+// ⚠️ app.js does NOT loop over this list. It mounts each router on its own
+// line, by name, because GitHub's code scanner (CodeQL) cannot follow a loop
+// and then misses the rate limiter in front of every route (120 false alerts,
+// 2026-12-18). So a router lives in TWO places — here and in app.js — and the
+// guard fails unless both say the same thing: the same router, at the same
+// path, in the same order, and nothing mounted that this list lacks.
 const MOUNTS = [
   ['/api/projects',         require('./projectRoutes')],
   ['/api/skills',           require('./skillRoutes')],

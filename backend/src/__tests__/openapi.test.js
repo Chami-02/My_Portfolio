@@ -94,11 +94,21 @@ describe('openapi.yaml is a valid OpenAPI 3.1 description', () => {
 });
 
 describe('the spec and the server describe the same routes', () => {
-  it('every router the app mounts is one the guard reads', () => {
-    // A router mounted with app.use outside routes/index.js (or the docs
-    // router) would answer requests while escaping every check below.
-    const mounted = app.router.stack.filter((layer) => layer.handle?.stack && !layer.route);
-    expect(mounted).toHaveLength(MOUNTS.length + 1);
+  it('app.js mounts exactly the routers in MOUNTS: same router, same path, same order', () => {
+    // app.js mounts each router by name (CodeQL can't follow a loop — see
+    // routes/index.js), so the list and the server could drift apart. A
+    // router mounted in app.js but missing from MOUNTS would answer requests
+    // while escaping every check below; one at a different path would be
+    // checked against the wrong addresses.
+    const mounted = app.router.stack
+      .filter((layer) => layer.handle?.stack && !layer.route && layer.handle !== docsRouter);
+    expect(mounted.map((layer) => layer.handle)).toEqual(MOUNTS.map(([, router]) => router));
+    MOUNTS.forEach(([base], i) => {
+      // Express 5's own matcher for the mount path: matches the base and below
+      expect(mounted[i].matchers[0](`${base}/x`)).toMatchObject({ path: base });
+    });
+    // …and the docs router is the only other one, mounted once.
+    expect(app.router.stack.filter((layer) => layer.handle === docsRouter)).toHaveLength(1);
   });
 
   it('has no route without docs and no docs without a route', () => {

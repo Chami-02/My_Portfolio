@@ -15,7 +15,6 @@ const notFound           = require('./middleware/notFound');
 const errorHandler       = require('./middleware/errorHandler');
 const { noStore, purgeOnWrite } = require('./middleware/cache');
 const { parseJson }      = require('./middleware/bodyParsers');
-const { MOUNTS }         = require('./routes');
 
 const app = express();
 
@@ -79,9 +78,29 @@ app.use(async (_req, _res, next) => {
 app.use(purgeOnWrite);                           // PF-128 — a signed-in SAVE clears the CDN copy
 
 // ── API Routes ────────────────────────────────────────────────────────────────
-// PF-152 — the list lives in routes/index.js so the API docs guard reads the
-// same routers the server mounts. Add a router THERE, never with app.use here.
-for (const [path, router] of MOUNTS) app.use(path, router);
+// ⚠️ One line per router, by name — never a loop over a list. PF-152 looped
+// over routes/index.js's MOUNTS, and GitHub's code scanner (CodeQL) could no
+// longer follow the routers back to app.use(globalLimiter) above: it raised
+// 120 "missing rate limiting" alerts for routes that were limited all along.
+// A new router goes HERE and in MOUNTS (the API docs guard's list);
+// __tests__/openapi.test.js fails until the two agree: router, path, order.
+app.use('/api/projects',         require('./routes/projectRoutes'));
+app.use('/api/skills',           require('./routes/skillRoutes'));
+app.use('/api/skill-categories', require('./routes/skillCategoryRoutes')); // PF-114 — owner-managed sections
+app.use('/api/contact',          require('./routes/contactRoutes'));
+app.use('/api/blog',             require('./routes/blogRoutes'));
+app.use('/api/about',            require('./routes/aboutRoutes'));
+app.use('/api/auth',             require('./routes/authRoutes'));
+app.use('/api/resume',           require('./routes/resumeRoutes'));        // PF-60 — public CV download
+app.use('/api/vocabulary',       require('./routes/vocabularyRoutes'));
+app.use('/api/dashboard',        require('./routes/dashboardRoutes'));     // PF-110 — admin counts, one call
+app.use('/api/backup',           require('./routes/backupRoutes'));        // PF-135 — the Settings backup download
+app.use('/api/cron',             require('./routes/cronRoutes'));          // PF-133 — the daily digest (Vercel Cron)
+app.use('/api/education',        require('./routes/educationRoutes'));     // PF-143
+app.use('/api/certificates',     require('./routes/certificateRoutes'));   // PF-143
+app.use('/api/visits',           require('./routes/visitRoutes'));         // PF-145 — the visitor counter
+app.use('/api/sitemap.xml',      require('./routes/sitemapRoutes'));       // PF-146 — the page list for search engines
+app.use('/api/site-numbers',     require('./routes/siteNumbersRoutes'));   // PF-150 — the home page's public totals
 
 // ── Error handling ── MUST BE LAST ───────────────────────────────────────────
 app.use(notFound);      // Catch any unmatched routes and create a 404 AppError

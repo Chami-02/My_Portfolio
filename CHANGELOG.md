@@ -19,11 +19,21 @@ MAJOR changes something people relied on. Each release has a matching git tag
 - A complete Postman collection, generated from the same description, replacing
   the old partial one.
 
+### Fixed
+
+- GitHub's code scanner reported 120 routes as having no rate limit. Every
+  route was limited all along; the scanner couldn't see it after the routes
+  were wired up in a loop. Each route group is now attached by name again, and
+  a test checks that list against the API documentation's.
+
 ### Removed
 
 - The old copies of sent replies kept inside each message (replaced by
   Messages → SENT in 1.0.0) are removed from the database. A reply that exists
   only in an old copy is never deleted: the change refuses and stops the deploy.
+- Unused files and styles: Postman app settings, early placeholder data, the
+  starter README, an old screenshot, a test command that could not run, and
+  four unused style rules.
 
 ## [1.0.1] - 2026-12-16
 

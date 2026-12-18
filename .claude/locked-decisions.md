@@ -5443,14 +5443,11 @@ agreement, then build — and record it. That process is the reason every
 divergence above is legible today instead of looking like a transcription
 error.
 
-#### ⚠️ `docs/screenshots/` is NOT the design
+#### `docs/screenshots/` — DELETED (2026-12-18)
 
-That directory holds an image of the **Phase 1 UI** — the old site, before this
-rebuild. It is historical reference only.
-
-**Never use it as a visual target.** It shows the previous slate/indigo palette
-and Inter typography, both of which Phase 2 replaces. If a screenshot and the
-prototype disagree, the screenshot is the outdated one.
+It held one image of the **Phase 1 UI** (the old slate/indigo, Inter site) and
+was never a visual target. Removed in the CodeQL fix's clean-up: nothing
+referenced it. The README's screenshots live in `docs/readme/`.
 
 #### Working with the prototype
 
@@ -6419,3 +6416,4 @@ Owner, after seeing 39 of 69 visitors from US data-centre towns on the first liv
 - **One path name per position:** Blog/Projects `GET /{id}` takes the slug, writes take the id — OpenAPI forbids `/{slug}` and `/{id}` at the same place; the op's description says so. Never "fix" it into two paths.
 - **Public ops declare `security: []`** explicitly; `bearerAuth` exactly where `protect` runs (guarded both ways).
 - Spec examples: `example.com` addresses and fake ids only (guarded).
+- **Routers: mounted BY NAME in `app.js`, one line each — REVERSES PF-152's loop** (owner, 2026-12-18). PF-152 put every router in `routes/index.js` `MOUNTS` and had `app.js` loop over it, so the docs guard and the server read ONE list. **Why it was reversed:** CodeQL cannot follow `for (const [path, router] of MOUNTS) app.use(path, router)` back to `app.use(globalLimiter)`, and raised 120 high `js/missing-rate-limiting` alerts on routes that were limited all along (live `ratelimit-policy: 100;w=900`). **Now:** `MOUNTS` stays as the guard's list; a router lives in TWO places, and `openapi.test.js` fails unless app.js mounts exactly those routers, at the same paths, in the same order (mutants: wrong path, swapped order, extra router, dropped line — all caught). Never "simplify" app.js back into a loop.

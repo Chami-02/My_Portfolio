@@ -11252,7 +11252,7 @@ PF-152 parked by the owner; this went first. **Report: `new mds/Sprint 16/PF-153
 #### PF-155 — README gap fill (2026-12-17, same branch as the SENT contract, owner: "one PR, fewer pipeline runs")
 
 **Report: `new mds/Sprint 16/PF-155-readme.md`.** The 12 gaps found 2026-12-09, all filled in `README.md`: live link + release/deploy/health/site/license badges; Screenshots (6 WebP in `docs/readme/`, 360 KB total; public pages from the LIVE site with reduced motion + `?nosplash=1`; 2 admin panels from `portfolio_e2e` demo data only, the script refuses another DB); Engineering highlights (2 approvals, expand→contract, auth standards, privacy, 3,204/1,832/94 tests, security automation, free tiers); Mermaid architecture with Cloudflare + Vercel; nginx/Dockerfile = local Docker only; Vite proxy = Docker only, else `VITE_API_URL`; env `TEST_MONGO_URI`, `CRON_SECRET`, `SEED_ADMIN_PASSWORD`; commands `dev:e2e`, `seed:e2e`, `test:watch`, `npm test` (watch), `test:e2e:ui`, `test:e2e:debug`; seed WIPES (exact list); `migrate:verify` refuses `portfolio_test` → `portfolio_ci`; tree adds `__tests__/`, `seed.js`, `assets/`, `lib/`, `test/`, `docs/readme/`, `postman/`, `.github/dependabot.yml`, `CHANGELOG.md`, `LICENSE` (+ fixed the misaligned `utils/` comment); Roadmap (After-Release Part 4, list only); Changelog section.
-- **Left out on purpose:** `npm run test:ui` — `@vitest/ui` is not installed, so the script fails. Outstanding: install it or delete the script.
+- **Left out on purpose:** `npm run test:ui` — `@vitest/ui` is not installed, so the script fails. ~~Outstanding: install it or delete the script.~~ **DELETED** 2026-12-18 in the CodeQL fix's clean-up.
 
 ## PF-152 — API documentation (2026-12-18, `feat/PF-152-api-docs`)
 
@@ -11274,3 +11274,18 @@ PF-152 parked by the owner; this went first. **Report: `new mds/Sprint 16/PF-153
 - Admin answers are documented but NOT contract-checked (their own tests cover them); `getAnalytics` sub-objects are typed loosely (`object`).
 - A link to the docs from the public site is a visual change — owner's call, not done.
 - Handbook 1 chapter (Step 6): OpenAPI, Swagger UI, design-first, contract testing, the guard, the Postman generator.
+
+### PF-152 merged + deployed (2026-12-18)
+
+PR #132 squash-merged as `42aefa2`; deploy approved; production curl on the three docs addresses passed (`includeFiles` proven).
+
+## Fix — 120 CodeQL alerts + unused-code clean-up (2026-12-18, `fix/codeql-rate-limit-alerts`)
+
+**Report: `new mds/Sprint 16/Fix-codeql-alerts-and-cleanup.md`.** Found while writing Handbook 3: 120 OPEN high `js/missing-rate-limiting` alerts on master, all created by the 08:55Z scan right after PF-152 merged, across 14 route files. The global limiter covered every route (live `ratelimit-policy: 100;w=900` on `/api/skills` and POST `/api/backup`): CodeQL could not follow PF-152's `for (const [path, router] of MOUNTS) app.use(path, router)`. Decision: `locked-decisions.md` "PF-152" (the reversal). Trap: `silent-failures.md` "loop hides the limiter".
+- `backend/src/app.js`: the loop → 17 explicit `app.use('/api/…', require('./routes/…'))` lines, same order and paths as before PF-152 (when CodeQL raised none).
+- `backend/src/routes/index.js`: `MOUNTS` kept as the docs guard's list; header explains the two places.
+- `openapi.test.js`: the count test → "app.js mounts exactly the routers in MOUNTS: same router, same path, same order" (router identity, Express 5 `layer.matchers[0]` for the path, docs router once). Mutants 4/4 killed (wrong path, swapped order, extra router, dropped line); the old count test would have missed the first two.
+- **Clean-up (owner: "remove files or useless code blocks"), each with zero references:** `.postman/resources.yaml` (Postman app's workspace link), `postman/globals/workspace.globals.yaml` (empty), `frontend/src/data/projects.js` + `skills.js` (Phase-1 placeholders, unimported since PF-9), `frontend/README.md` (Vite template + stale badges), `docs/screenshots/` (Phase-1 image, 5.5 MB), `test:ui` script (no `@vitest/ui`), CSS `.retry` (CertificatesPage, left by PF-144), `.panelDashed` (admin.module), `.section-hero` + `.surface-inset` (patterns.module). Deleted with `rm`.
+- **Audited and KEPT on purpose:** 5 consumer-less keyframes + `--ink`/`--grey` (the design's pinned set), `--chart-1/4/6` (dynamic `chartColour`), `@types/react*` (editor hints), exports used in-file/by tests, backend rest-destructuring strips; every dependency, asset, script, workflow, Docker/nginx file and migration is used. `docs/design/github.md` still names the deleted `data/*.js` — FROZEN, left as history.
+- **Proof still owed:** the PR's CodeQL check (0 new `missing-rate-limiting`); after merge the 120 should close themselves — any left are dismissed on GitHub as false positives with this entry as the reason.
+
