@@ -11269,6 +11269,7 @@ PF-152 parked by the owner; this went first. **Report: `new mds/Sprint 16/PF-153
 
 ### Outstanding work added by PF-152
 
+- **CodeQL #91 on PR #132** (`js/regex/missing-regexp-anchor`, warning): the leak test's URL-shaped regex had no anchor. A false alarm (it searches the whole file on purpose), fixed anyway: the media-store check is now a plain text search, its own test (32 tests); mutant M15 killed (16/16).
 - **Production check after deploy:** `curl -s -o /dev/null -w '%{http_code} %{content_type}'` on `https://api.parindragallage.com/api/docs`, `/api/docs/openapi.yaml`, `/api/docs/assets/swagger-ui-bundle.js` — proves `includeFiles`.
 - Admin answers are documented but NOT contract-checked (their own tests cover them); `getAnalytics` sub-objects are typed loosely (`object`).
 - A link to the docs from the public site is a visual change — owner's call, not done.

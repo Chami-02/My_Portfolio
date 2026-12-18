@@ -174,10 +174,15 @@ describe('the examples give nothing away', () => {
       /eyJ[\w-]{10,}\.[\w-]{10,}/,          // a JWT
       /\bre_[A-Za-z0-9]{16,}/,              // a Resend API key
       /mongodb(\+srv)?:\/\//i,              // a database address
-      /res\.cloudinary\.com\/[a-z0-9-]+\//i, // the real media account
       /\b[A-Fa-f0-9]{40,}\b/,               // a long hex secret
     ].filter((pattern) => pattern.test(text()));
     expect(leaks.map(String)).toEqual([]);
+  });
+
+  it('names no media-store address (it would give away the account)', () => {
+    // A plain text search, not a regex: a URL-shaped regex without anchors is
+    // what CodeQL's js/regex/missing-regexp-anchor flags (alert #91).
+    expect(text().toLowerCase()).not.toContain('res.cloudinary.com/');
   });
 });
 
