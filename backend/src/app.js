@@ -53,6 +53,11 @@ app.get('/api/health', async (_req, res) => {
     env:       process.env.NODE_ENV,
     timestamp: new Date().toISOString(),
     database,
+    // Sprint 16 close — WHICH version is live, so a rollback or a deploy can
+    // be checked from the address bar. Vercel sets this system variable on
+    // every deployment; locally and in tests it is absent → null. The short
+    // 7-character form is what GitHub shows next to each commit.
+    commit:    process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || null,
   });
 });
 // The bare host answers too, so opening the API's address in a browser shows

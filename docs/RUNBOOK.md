@@ -37,7 +37,9 @@ code, never in chat.
 
 1. Open https://api.parindragallage.com/api/health. It must answer
    `"database": "portfolio_prod"`. ⚠️ A `200` with `"database": null` means the
-   API is up but **the database is not** — that is an outage.
+   API is up but **the database is not** — that is an outage. Its `commit`
+   field is the live version: the first 7 characters of the commit GitHub
+   shows on `master`.
 2. Open https://parindragallage.com and check the home page shows its content.
 3. For the full check, run the same smoke test the pipeline runs, from `backend/`:
 
@@ -82,8 +84,8 @@ _Rehearsed on both projects on 2026-12-12; these steps are what really happened.
 3. If the API changed in the bad release too, do the same in the **backend**
    project. Roll back only the half that is broken.
 4. Do §2. The site should now be the previous version (its script file name
-   changes; the API does not report its version, so trust the dashboard's
-   **↺ Production** badge for it).
+   changes; the API's `/api/health` `commit` should now name the previous
+   release's commit).
 5. ⚠️ **While rolled back, new deploys do NOT get the domain** (the newest
    deployment shows a red **Production ✕**). Fix the problem on a new branch,
    through the normal pull request and §3, then on the new deployment
