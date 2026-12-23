@@ -11,21 +11,26 @@ import path from 'node:path';
 import { fileURLToPath } from 'url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
-  .replace(/<!--[\s\S]*?-->/g, '');   // the comment names the very attributes
 
-const hint = (href) => html.match(new RegExp(`<link rel="preconnect" href="${href.replace(/[.%]/g, '\\$&')}"([^>]*)>`));
+// Parsed as HTML, not matched as text: the explanatory comment in index.html
+// names the very attributes, and a parser never reads comments as elements.
+// It also makes the check independent of attribute order and quoting.
+const doc = new DOMParser().parseFromString(
+  fs.readFileSync(path.join(root, 'index.html'), 'utf8'), 'text/html');
+
+const hint = (href) =>
+  [...doc.querySelectorAll('link[rel="preconnect"]')].find((l) => l.getAttribute('href') === href);
 
 describe('preconnect hints', () => {
   it('opens the API connection early, as a CORS connection', () => {
-    const m = hint('%VITE_API_URL%');
-    expect(m).not.toBeNull();
-    expect(m[1]).toMatch(/\bcrossorigin\b/);
+    const link = hint('%VITE_API_URL%');
+    expect(link).toBeDefined();
+    expect(link.hasAttribute('crossorigin')).toBe(true);
   });
 
   it('opens the picture connection early, as a plain (no-CORS) one', () => {
-    const m = hint('https://res.cloudinary.com');
-    expect(m).not.toBeNull();
-    expect(m[1]).not.toMatch(/crossorigin/);
+    const link = hint('https://res.cloudinary.com');
+    expect(link).toBeDefined();
+    expect(link.hasAttribute('crossorigin')).toBe(false);
   });
 });
