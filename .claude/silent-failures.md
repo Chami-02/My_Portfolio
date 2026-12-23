@@ -4399,7 +4399,7 @@ relative`), never with a percentage height inside a grid/flex frame. A plain BLO
 ## PF-154
 
 - **`white-space: nowrap` inside a card widened the whole card past a phone screen — and the page still did not scroll sideways**, because an admin wrapper clips. `min-width: 0` on the nowrap item does not help: its min-content CONTRIBUTION is still the whole line, and the grid/flex ancestors size to it. Measured: 3–4 elements past the right edge at 320/388 with `scrollWidth − clientWidth = 0`. Fix: a one-line CLAMP (`-webkit-line-clamp: 1`) with wrapping allowed. Probe with each element's `getBoundingClientRect().right`, never page scroll alone.
-- **`mongoRateLimitStore.test.js` "never touches a closed one" flakes** (1 in ~4 full runs seen): it creates a `RateLimit` row with `resetAt` in the past, and the collection's TTL index (`expireAfterSeconds: 0`) can delete it before the read → `null.hits`. Passes 3/3 alone. Not fixed in PF-154 (Outstanding work).
+- **`mongoRateLimitStore.test.js` "never touches a closed one" flakes** (1 in ~4 full runs seen): it creates a `RateLimit` row with `resetAt` in the past, and the collection's TTL index (`expireAfterSeconds: 0`) can delete it before the read → `null.hits`. Passes 3/3 alone. **FIXED 2026-12-23 (Sprint 16 close):** the file pauses the TTL monitor (`ttlMonitorEnabled: false`, restored after); proved with a 1-second sweep control (old: fails, new: passes).
 - **A fresh page load in the admin always logs one 401 (`/api/auth/me`)**: the access token lives in memory, so a new document asks once, the client refreshes through the cookie and retries. A "no console errors" probe must start AFTER that or name it.
 - **The TanStack Query devtools button (dev server only) sits bottom-right over the big view's DELETE on a phone.** Not in production builds; an `elementFromPoint` probe on dev hits `tsqd-open-btn`.
 - **One Lighthouse run can lie by 50 points.** Live home on the phone preset: 45 (TBT 4,500 ms, one "Unattributable" 4.3 s task) on the first run, then 92 and 97. Run 3+ times and take the median before calling anything a finding.
@@ -4433,7 +4433,7 @@ once Jest's own ranges include the fixed versions** (`npm ls glob minimatch`).
 ## PF-152
 
 ### `@redocly/openapi-core` 2.x is ESM-only — Jest can't load it (2026-12-18)
-Same shape as `cookie` 2.x: `"type": "module"` with an `import`-only export, so `require()` fails. Pinned `^1` (CommonJS, OpenAPI 3.1 lint + bundle). Dependabot will offer 2.x; it needs the same hold as `cookie` or a dynamic `import()`.
+Same shape as `cookie` 2.x: `"type": "module"` with an `import`-only export, so `require()` fails. Pinned `^1` (CommonJS, OpenAPI 3.1 lint + bundle). Dependabot will offer 2.x; it needs the same hold as `cookie` or a dynamic `import()`. **Update 2026-12-23: no longer true.** Dependabot PR #139 (2.96.0) passed the full backend suite in CI, `openapi.test.js` included (1,864/1,864, 2026-12-21): the 2.x line now loads under Jest on Node 24. Safe to merge; re-check the suite if a later 2.x changes its exports.
 
 ### Postman's own converter fails the audit gate (2026-12-18)
 `openapi-to-postmanv2` pulls `postman-collection` → `@faker-js/faker`, js-yaml, yaml, semver, uuid: **4 high + 3 moderate**. `npm audit --audit-level=high` (CI's audit job) would go red. Replaced by `scripts/build-postman.js` (no dependency).
@@ -4452,4 +4452,15 @@ Express happily has `GET /:slug` and `PUT /:id`; OpenAPI says templated paths of
 
 ### A route-mounting LOOP hides the rate limiter from CodeQL (2026-12-18)
 PF-152 replaced 17 `app.use('/api/x', require(...))` lines with `for (const [path, router] of MOUNTS) app.use(path, router)`. Behaviour identical; every route still limited. But CodeQL's `js/missing-rate-limiting` lost the data flow from the routers back to `app.use(globalLimiter)` and raised **120 high alerts** on the first master scan after the merge. **Mount each router by name**; keep the list for tests and pin the two equal (`openapi.test.js`). Lesson: after a refactor of wiring, read the Security tab, not just the green checks.
+
+## Sprint 16 close
+
+### `loading="eager"` on the first card pictures made phone LCP WORSE (2026-12-23)
+web.dev's rule "never lazy-load the LCP image" did not hold here. Lighthouse mobile, median of 3, local preview against the production API, every other byte equal: `/projects` 3.35 s → **4.12 s**, `/certificates` 3.47 s → **4.34 s** with the first two pictures eager. Unthrottled, the picture did start ~0.1 s sooner — only the simulated (throttled) phone, which is what PageSpeed reports, got slower: the pictures took bandwidth from the page's own JS chunks. Rejected; the reason sits in `index.html`'s preconnect comment. The two preconnect hints alone helped a little (3.19 s / 3.40 s) and shipped. **Measure an "obvious" speed fix A/B, one change at a time, with a control run after.**
+
+### A robot merge never deployed (2026-12-23)
+Auto-merge enabled with the workflow's `GITHUB_TOKEN` merges as `github-actions`, and GitHub starts no workflow from that push (loop guard). CI never ran on master, so `deploy.yml` (a `workflow_run` on CI) never started: #134–#138 merged 19–21 Dec, none went live, every check green. Fix: a GitHub App token (`dependabot-automerge.yml`, Dependabot secrets `AUTOMERGE_APP_CLIENT_ID` / `AUTOMERGE_APP_PRIVATE_KEY`), falling back to the old token when absent. The tell: Actions → Deploy has no run for a merge that is on master.
+
+### actionlint's built-in action list lags the actions (2026-12-23)
+actionlint 1.7.12 says `actions/create-github-app-token@v3` has no `client-id` input and requires `app-id`. The real v3 `action.yml` has `client-id` and marks `app-id` deprecated. Read the action's own `action.yml` at the tag before "fixing" a lint error about inputs.
 

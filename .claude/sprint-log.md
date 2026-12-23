@@ -11289,3 +11289,32 @@ PR #132 squash-merged as `42aefa2`; deploy approved; production curl on the thre
 - **Audited and KEPT on purpose:** 5 consumer-less keyframes + `--ink`/`--grey` (the design's pinned set), `--chart-1/4/6` (dynamic `chartColour`), `@types/react*` (editor hints), exports used in-file/by tests, backend rest-destructuring strips; every dependency, asset, script, workflow, Docker/nginx file and migration is used. `docs/design/github.md` still names the deleted `data/*.js` — FROZEN, left as history.
 - **Proof still owed:** the PR's CodeQL check (0 new `missing-rate-limiting`); after merge the 120 should close themselves — any left are dismissed on GitHub as false positives with this entry as the reason.
 
+
+### CodeQL fix merged (2026-12-19)
+
+PR #133 squash-merged as `aaca068`, deployed; all 120 CodeQL alerts closed by themselves (verified 2026-12-19; 0 open code-scanning and 0 open Dependabot alerts on 2026-12-23).
+
+## Sprint 16 close — the last leftovers + v1.1.0 (2026-12-23, `chore/sprint-16-close`)
+
+**Report: `new mds/Sprint 16/Sprint-16-close.md`.** Owner, 2026-12-23: "do all in one branch and one pr". Step 7 of the finish plan (Handbook 4 Parts 22.3 / 24.7 / 24.9 filled with the owner's answers, rebuilt) was done first, outside the repo. Traps: `silent-failures.md` "Sprint 16 close".
+- **`/api/health` reports `commit`** (`VERCEL_GIT_COMMIT_SHA` first 7, else `null`): `app.js`, `openapi.yaml` (required, nullable), `health.test.js` +2 (both halves), `smoke-test.js` prints it in the deploy log (printed, not asserted: proven only after the first deploy), RUNBOOK §2 + §4 step 4 (the rehearsal gap: "the API does not report its version" is gone). Mutants 3/3 killed (8 chars, `|| null` dropped, wrong variable).
+- **Robot merges deploy:** `dependabot-automerge.yml` gets a GitHub App token (`actions/create-github-app-token@v3`, `client-id`) when the Dependabot secrets `AUTOMERGE_APP_CLIENT_ID` + `AUTOMERGE_APP_PRIVATE_KEY` exist; else `GITHUB_TOKEN` as before. Found: #134–#138 (19–21 Dec) merged with no CI run on master and no deploy. Their code goes live with this PR's deploy. **Owner step:** create the App (Contents + Pull requests: read & write), install on the repo, add both Dependabot secrets.
+- **Phone LCP (After-Release 5.2):** `index.html` preconnects the API (`%VITE_API_URL%`, `crossorigin`) and `res.cloudinary.com` (no `crossorigin`); guard `styles/__tests__/preconnect.test.js` (comments stripped; mutants 2/2). Measured A/B (local preview → production API, Lighthouse mobile, median of 3): `/projects` 3.35 → 3.19 s, `/certificates` 3.47 → 3.40 s. **Eager first pictures tried and REJECTED** (4.12 / 4.34 s, slower): reverted with their tests. Live before: /blog 3.90, /projects 4.08, /certificates 3.75 s. Still above 2.5 s; prerendering (After-Release 5.1) is the remaining big lever.
+- **Clean-up (Handbook 5 findings):** deleted `utils/cn.js` + its test (0 consumers), `components/common/.gitkeep`, `services/.gitkeep` (folders hold files). New `utils/__tests__/queryState.test.js` (6 tests; mutants 4/4).
+- **Last open items from PF-154's list, closed (owner: "check all the things and left overs are 100% done"):**
+  - `mongoRateLimitStore.test.js` TTL flake: the file pauses MongoDB's TTL monitor (`setParameter ttlMonitorEnabled: false`, restored in `afterAll`), and the two other closed-window tests now assert the row is present. Control: with `ttlMonitorSleepSecs: 1` + a 2.5 s wait, the old setup FAILS (1 failed) and the new one passes 25/25; 3/3 clean runs as committed.
+  - Messages E2E (none existed): folded into `admin.spec.js` "dashboard counts" (no extra sign-in — authLimiter budget): a real `POST /api/contact` with a unique token, then inbox search → OPEN → big view (`?message=`, name + full text) → Close → SENT box (`?box=sent`, region visible). Passed locally (10 s, mail off); control with a wrong token FAILS. A reply round trip still needs real mail (accepted, PF-154).
+  - RUNBOOK §4.5 "to confirm": already resolved by the 12-12 rehearsal rewrite (no "to confirm" left).
+- **express-rate-limit 8.7.6 warns its DEFAULT export is deprecated** (seen in the E2E server log): `rateLimiter.js` + the store test use `const { rateLimit } = require(...)`. Warning gone.
+- **Handbooks:** H5 gains a "snapshot of 19 Dec" box + Part 24.5 (the 6 file changes, 717 → 715, tests 246 → 247; findings table has an Outcome column; checker: differs by exactly those 6). H4 24.9 marks the done items and the new numbers. Local `backend|frontend/.github/modernize/` hold a VS Code extension's `.gitignore` — left.
+- **Checked and KEPT:** backend `overrides` glob/minimatch: Jest 30.5.2 (latest) still asks for glob ^13 / test-exclude glob ^10, so they stay until Jest moves.
+- **Release:** `frontend/package.json` 1.1.0 (+ lock), `CHANGELOG.md` `[1.1.0] - 2026-12-23`. Owner tags `v1.1.0` on the merge commit after the deploy passes.
+- Gates: backend `test:coverage` 87 suites / 1,866 tests, 89.37 / 81.37 / 92.19 / 90.12 (run took 484 s on a busy machine). Frontend `npm run check` before the speed change: 149 files / 3,205 tests, 94.23 / 90.18 / 90.11 / 95.78, lint 0, build OK. Final, with the speed change: 150 files / 3,207 tests, 94.24 / 90.20 / 90.11 / 95.78, lint 0, build OK. actionlint clean except its stale `create-github-app-token` input list (trap).
+
+**Sprint 16 CLOSED 2026-12-23.** The project moves to maintenance: routine in Handbook 4 Part 22, future work in `new mds/Sprint 16/After-Release-Plan.md`.
+
+### Outstanding work after Sprint 16 (all "Decide" items, owner's call; nothing from earlier lists is left open)
+- Outside uptime monitor (owner sets it up; free; then RUNBOOK §1 names it).
+- Phone LCP still 3.2–3.9 s on list pages → prerendering (After-Release 5.1).
+- Remove the glob/minimatch overrides when Jest takes the fixes.
+- Everything else: After-Release-Plan.md.

@@ -66,6 +66,22 @@
       })();
     </script>
 
+    <!-- Sprint 16 close — open the two connections every list page needs
+         while the page's code is still downloading, not after it. On a phone
+         a cold connection (DNS + TCP + TLS) costs about half a second, and
+         /projects and /certificates paid it for their first picture.
+         Measured (Lighthouse mobile, median of 3, same build otherwise):
+         /projects 3.35 → 3.19 s, /certificates 3.47 → 3.40 s.
+         ⚠️ Tried and REJECTED the same day: loading the first two card
+         pictures eagerly (loading="eager"). It made both pages SLOWER
+         (4.12 s and 4.34 s): the pictures took bandwidth from the page's
+         own code. Measure before trying it again. The API needs `crossorigin` because its
+         requests are CORS fetches; pictures are plain image loads, so the
+         Cloudinary hint must NOT have it, or the browser opens a second,
+         unused connection. %VITE_API_URL% is filled in by Vite at build. -->
+    <link rel="preconnect" href="%VITE_API_URL%" crossorigin>
+    <link rel="preconnect" href="https://res.cloudinary.com">
+
     <!-- Fonts (PF-68: one request for every family). PF-116 dropped Inter:
          Phase 1's body font, unread once body moved to Space Grotesk. -->
     <link rel="preconnect" href="https://fonts.googleapis.com">

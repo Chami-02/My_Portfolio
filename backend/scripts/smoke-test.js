@@ -69,8 +69,10 @@ const checks = [];
 const check = (name, fn) => checks.push({ name, fn });
 
 check('GET /api/health answers at all', async () => {
-  const { status } = await get('/api/health');
+  const { status, json } = await get('/api/health');
   if (status !== 200) throw new Error(`expected 200, got ${status}`);
+  // Printed, not asserted: the deploy log then says which commit is live.
+  return `live commit ${json?.commit ?? 'not reported'}`;
 });
 
 check('…and its `database` field names a real database', async () => {

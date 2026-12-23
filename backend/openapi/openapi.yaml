@@ -903,12 +903,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [status, env, timestamp, database]
+                required: [status, env, timestamp, database, commit]
                 properties:
                   status: { type: string, const: ok }
                   env: { type: [string, 'null'], example: production }
                   timestamp: { $ref: '#/components/schemas/DateTime' }
                   database: { type: [string, 'null'], description: "The connected database's name, or null during an outage.", example: portfolio_prod }
+                  commit: { type: [string, 'null'], description: "The live version: the first 7 characters of its git commit, or null when not running on Vercel.", example: 0ecc5bd }
   /:
     get:
       tags: [System]

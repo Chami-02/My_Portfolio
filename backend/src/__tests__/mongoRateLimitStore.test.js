@@ -8,14 +8,32 @@
  */
 const express   = require('express');
 const request   = require('supertest');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const RateLimit = require('../models/RateLimit');
 const MongoStore = require('../middleware/mongoRateLimitStore');
+const mongoose  = require('mongoose');
 const { connectTestDB, clearDB, disconnectTestDB } = require('./helpers/db');
 
-beforeAll(connectTestDB);
+// Sprint 16 close — the closed-window tests create rows whose `resetAt` is
+// already past, and the collection's TTL index (`expireAfterSeconds: 0`) let
+// MongoDB's background sweep delete them mid-test: "never touches a closed
+// one" then read `null.hits` (1 in ~4 full runs), and the two other closed-
+// window tests passed whether or not the row was still there. Pausing the TTL
+// monitor for this file keeps those rows until the test is done. It is a
+// server-wide switch on the shared test server, so it is put back after; a
+// sweep that is late by one file's runtime changes no other test.
+const ttlMonitor = (enabled) =>
+  mongoose.connection.db.admin().command({ setParameter: 1, ttlMonitorEnabled: enabled });
+
+beforeAll(async () => {
+  await connectTestDB();
+  await ttlMonitor(false);
+});
 afterEach(clearDB);
-afterAll(disconnectTestDB);
+afterAll(async () => {
+  await ttlMonitor(true);
+  await disconnectTestDB();
+});
 
 const WINDOW = 15 * 60 * 1000;
 
@@ -93,6 +111,7 @@ describe('MongoStore', () => {
     const store = storeFor('old');
     await RateLimit.create({ _id: 'old:k', hits: 99, resetAt: new Date(Date.now() - 1000) });
 
+    expect(await RateLimit.findById('old:k')).not.toBeNull();   // the closed row IS there
     const res = await store.increment('k');
     expect(res.totalHits).toBe(1);
     expect(res.resetTime.getTime()).toBeGreaterThan(Date.now() + WINDOW - 60 * 1000);
@@ -105,6 +124,7 @@ describe('MongoStore', () => {
 
     await RateLimit.create({ _id: 'get:k', hits: 3, resetAt: new Date(Date.now() - 1000) });
     expect(await store.get('k')).toBeUndefined();
+    expect(await RateLimit.findById('get:k')).not.toBeNull();   // answered "nothing" with the row present
   });
 
   it('keeps limiters apart by prefix', async () => {

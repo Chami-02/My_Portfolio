@@ -39,6 +39,18 @@
 # Side effect worth knowing: the workflow file now comes from the PR branch,
 # so review any Dependabot PR that edits a workflow before merging it.
 #
+# ⚠️ WHY A GITHUB APP TOKEN FOR THE MERGE (Sprint 16 close, 2026-12-23): a
+# merge made with the workflow's own GITHUB_TOKEN deliberately starts NO new
+# workflow (GitHub's loop guard). So a robot merge never ran CI on master, and
+# deploy.yml (which waits for CI on master) never started: #134–#138 merged on
+# 19–21 Dec and none of them reached the live site. Auto-merge enabled with a
+# GitHub App's token merges AS THE APP, and an App's push starts workflows like
+# a person's would — CI, then the deploy with its two approvals.
+# Both values are DEPENDABOT secrets (Settings → Secrets and variables →
+# Dependabot), because a Dependabot-triggered run cannot read Actions secrets.
+# Without them the steps fall back to GITHUB_TOKEN: merges still happen, they
+# just wait for the next human merge to deploy (the old behaviour).
+#
 # Prerequisite: Settings → General → "Allow auto-merge" must be ticked.
 
 name: Dependabot auto-merge
@@ -54,7 +66,17 @@ jobs:
     runs-on: ubuntu-latest
     # Only Dependabot's own PRs, and only in THIS repository (never a fork).
     if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'Chami-02/My_Portfolio'
+    env:
+      HAS_APP: ${{ secrets.AUTOMERGE_APP_CLIENT_ID != '' && secrets.AUTOMERGE_APP_PRIVATE_KEY != '' }}
     steps:
+      - name: Get the merge robot's token (GitHub App)
+        id: app
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.AUTOMERGE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.AUTOMERGE_APP_PRIVATE_KEY }}
+
       - name: Read what this update is
         id: meta
         uses: dependabot/fetch-metadata@v3
@@ -98,7 +120,8 @@ jobs:
         run: gh pr merge --auto --squash "$PR_URL"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # The App's token when it exists (merge deploys); else the old token.
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
 
       - name: Not auto-mergeable — leave it for the owner
         if: steps.decide.outputs.safe != 'true'

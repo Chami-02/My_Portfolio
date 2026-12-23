@@ -7,6 +7,7 @@ import { test, expect } from '@playwright/test';
 // is unset, so a plain local run needs no setup.
 const ADMIN_EMAIL    = process.env.E2E_ADMIN_EMAIL    || 'pcgallege@gmail.com';
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD || 'Admin@1234!';
+const E2E_API        = process.env.E2E_API_URL        || 'http://localhost:5055/api';
 
 test.describe('Admin Authentication Flow', () => {
   test('unauthenticated users are redirected to login', async ({ page }) => {
@@ -136,7 +137,18 @@ test.describe('Admin Authentication Flow', () => {
   // against the seeded e2e database rather than a stub, so a route that
   // 401s, a badge that stays blank, or a card that never leaves its
   // skeleton all fail here and nowhere in the unit suite.
-  test('the overview shows the dashboard counts from one request', async ({ page }) => {
+  test('the overview shows the dashboard counts from one request', async ({ page, request }) => {
+    // Sprint 16 close — a message for the Messages check at the end of this
+    // test, sent BEFORE the sign-in so the first load already has it. Through
+    // the real public route (mail is off under E2E, so nothing is emailed).
+    // The token makes it findable among messages left by earlier runs: the
+    // seed does not wipe Contact.
+    const token = `e2e-${Date.now()}`;
+    const sent = await request.post(`${E2E_API}/contact`, {
+      data: { name: 'E2E Visitor', email: 'e2e.visitor@example.com', message: `Hello from the browser test ${token}.` },
+    });
+    expect(sent.status()).toBe(201);
+
     const statsRequests = [];
     page.on('request', (r) => {
       if (r.url().includes('/api/dashboard/stats')) statsRequests.push(r.url());
@@ -165,6 +177,28 @@ test.describe('Admin Authentication Flow', () => {
 
     // One call feeds the cards, the badges and the footer — not one each.
     expect(statsRequests).toHaveLength(1);
+
+    // Sprint 16 close — Messages had no E2E coverage (PF-154 Outstanding).
+    // Folded in here, not a new test: every sign-in spends the authLimiter
+    // budget. Inbox → search → card → big view (?message=) → close → SENT box.
+    await nav.getByRole('button', { name: /Messages/ }).click();
+    const inbox = page.getByRole('region', { name: 'Messages', exact: true });
+    await inbox.getByRole('textbox', { name: 'Search messages', exact: true }).fill(token);
+    await inbox.getByRole('button', { name: 'Open message from E2E Visitor', exact: true }).click();
+
+    const view = page.getByRole('dialog');
+    await expect(view.getByRole('heading', { name: 'E2E Visitor', exact: true })).toBeVisible();
+    await expect(view.getByText(`Hello from the browser test ${token}.`, { exact: true })).toBeVisible();
+    await expect(page).toHaveURL(/[?&]message=/);   // the big view is shareable by address
+    await view.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(view).toHaveCount(0);
+    await expect(page).not.toHaveURL(/[?&]message=/);
+
+    // SENT: its own box, by address (`?box=sent`). Replies need real mail, so
+    // this run proves the box opens and answers, not a reply round trip.
+    await page.getByRole('group', { name: 'Messages box' }).getByRole('button', { name: /^SENT/ }).click();
+    await expect(page).toHaveURL(/[?&]box=sent/);
+    await expect(page.getByRole('region', { name: 'Sent replies', exact: true })).toBeVisible();
   });
 
   test('the overview quick actions land on their panels', async ({ page }) => {
