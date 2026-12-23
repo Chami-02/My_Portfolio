@@ -1,4 +1,4 @@
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');   // named: the default export is deprecated in 8.x, gone in 9
 const MongoStore = require('./mongoRateLimitStore');
 
 // PF-141 — every limiter counts in MongoDB (`new MongoStore('<name>')`), not
