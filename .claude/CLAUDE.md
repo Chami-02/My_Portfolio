@@ -115,10 +115,11 @@ concluding a documented trap does not apply; reporting a new bug or regression
 | Sprints 9–14 (PF-1 → PF-122) | site, API, design, Blog, Admin rebuild | merged, PR #29 |
 | PF-126 (+ 3 fixes) | migration guard, deploy pipeline | merged; `deploy.yml` = ONLY path to prod |
 | Sprint 15 (PF-123 → PF-144) | speed + auth + email + Settings | **closed** 2026-11-04 — PR #81 `a5acdb0` |
+| Sprint 16 (PF-140 → PF-155) | launch, analytics, docs, 5 handbooks | **closed** 2026-12-23 |
 
-**▶ NOW: Sprint 16, the FINAL sprint** (plan `new mds/Sprint 16/PF-140-156-sprint-16-plan.md`; every doc I create goes there).
-- ⚠️ **Light theme: upgrades POST-LAUNCH** — BUGS only; exception: paper `#F5F2EC` (11-02).
-- **LIVE:** `parindragallage.com`, `api.` (Cloudflare, GREY DNS). PF-146→155 done.
+**▶ NOW: maintenance** (Handbook 4 Part 22; next: `new mds/Sprint 16/After-Release-Plan.md`).
+- ⚠️ **Light theme: upgrade post-launch**; bugs only.
+- **LIVE:** `parindragallage.com`, `api.` (Cloudflare, GREY DNS).
 
 **Key paths** (full inventory in `sprint-log.md` — grep the filename):
 - `frontend/src/styles/`: `global.css` (Tailwind only), `tokens.css`,
@@ -148,7 +149,7 @@ No root package.json — run from `frontend/` or `backend/`.
 
 | Backend | |
 | --- | --- |
-| `npm run dev` | `node --watch` on :5050 (AirPlay owns 5000). NOT nodemon |
+| `npm run dev` | `node --watch` on :5050 (AirPlay owns 5000) |
 | `npm run dev:e2e` | port 5055, `portfolio_e2e` |
 | `npm test` / `test:coverage` | Jest via `scripts/run-jest.js`, IN-MEMORY Mongo, ~60 s — **never `npx jest`** |
 | `npm run seed` | **wipes** Project/Skill/Blog/About/User and reseeds; demo password only on `_dev/_test/_e2e/_ci` DBs |
@@ -341,7 +342,7 @@ Where a mistake would be silent, add a test that would catch it.
 - Chrome won't go below ~1141px → same-origin iframe (one at a time; resize, don't reload — 429); set `scrollBehavior: auto` before any scroll-then-measure.
 - A flex row can overflow while the page does not — compare the container's `scrollWidth`.
 - Snapshot AFTER the edit; confirm a mutation changed the file; restore from a copy.
-- One Lighthouse run can be 50 points off: use the median of 3+; local CLS needs devtools throttling (PF-154).
+- One Lighthouse run can be 50 points off: use the median of 3+; local CLS needs devtools throttling (PF-154). Eager LCP pictures were SLOWER here.
 - `git rm` STAGES a deletion — use `rm` (stage-nothing rule).
 - `grep | head` reads like a complete answer — use `grep -c` / `awk`.
 - An error-message assertion can match the banner, not the guard — grep the string first.

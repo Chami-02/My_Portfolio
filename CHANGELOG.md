@@ -10,8 +10,14 @@ MAJOR changes something people relied on. Each release has a matching git tag
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-23
+
 ### Added
 
+- Pages open their connections to the API and to the picture server earlier,
+  so the project and certificate lists show a little sooner on phones.
+- `api.parindragallage.com/api/health` now says which version is live: its
+  `commit` field is the first 7 characters of the deployed commit.
 - API documentation at `api.parindragallage.com/api/docs`: every route, what it
   takes and returns, its errors and whether it needs sign-in (OpenAPI 3.1,
   shown with Swagger UI, read-only). A test fails if the docs and the real
@@ -25,12 +31,17 @@ MAJOR changes something people relied on. Each release has a matching git tag
   route was limited all along; the scanner couldn't see it after the routes
   were wired up in a loop. Each route group is now attached by name again, and
   a test checks that list against the API documentation's.
+- Safe dependency updates that the robot merges now deploy like any other
+  merge (they used to wait for the next human merge).
+- Dependency updates merged by the robot from 19 to 21 December (Vite, the
+  site's patch updates, the test tools) go live with this release.
 
 ### Removed
 
 - The old copies of sent replies kept inside each message (replaced by
   Messages → SENT in 1.0.0) are removed from the database. A reply that exists
   only in an old copy is never deleted: the change refuses and stops the deploy.
+- An unused class-name helper and two empty placeholder files.
 - Unused files and styles: Postman app settings, early placeholder data, the
   starter README, an old screenshot, a test command that could not run, and
   four unused style rules.
@@ -100,6 +111,7 @@ The first public release.
 - An hourly health check of the live site.
 - Written runbook: [`docs/RUNBOOK.md`](docs/RUNBOOK.md).
 
-[Unreleased]: https://github.com/Chami-02/My_Portfolio/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/Chami-02/My_Portfolio/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/Chami-02/My_Portfolio/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/Chami-02/My_Portfolio/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/Chami-02/My_Portfolio/releases/tag/v1.0.0
